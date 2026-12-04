@@ -1,6 +1,6 @@
 {
   "name": "pysoup",
-  "version": "1.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Browser IDE for MicroPython ESP32 development over USB serial and Wi-Fi WebREPL.",
