@@ -1,0 +1,28 @@
+{
+  "build": "2026-11-30-webrepl-boot",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 3000
+  },
+  "serialBaud": 115200,
+  "sd": {
+    "root": "/sd",
+    "defaults": {
+      "spi": 1,
+      "sck": 18,
+      "mosi": 23,
+      "miso": 19,
+      "cs": 5,
+      "freq": 2000000
+    },
+    "limits": {
+      "spi": [1, 2],
+      "sck": [0, 48],
+      "mosi": [0, 48],
+      "miso": [0, 48],
+      "cs": [0, 48],
+      "freq": [1000000, 80000000]
+    },
+    "freqStep": 1000000
+  }
+}

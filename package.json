@@ -1,0 +1,31 @@
+{
+  "name": "pysoup",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser IDE for MicroPython ESP32 development over USB serial and Wi-Fi WebREPL.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "python -m backend"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.8.1",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/lint": "6.9.8",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/theme-one-dark": "6.1.2",
+    "@codemirror/view": "6.44.2",
+    "@micropython/micropython-webassembly-pyscript": "1.29.0-6",
+    "codemirror": "6.0.1",
+    "pinia": "^4.1.0",
+    "primeicons": "^8.1.0",
+    "vue": "3.5.46"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.11",
+    "vite": "8.4.0"
+  }
+}

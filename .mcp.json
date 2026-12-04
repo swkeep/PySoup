@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "pysoup-project": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["${CLAUDE_PROJECT_DIR}/agent_server.py"]
+    }
+  }
+}

@@ -1,0 +1,455 @@
+//                _
+//               | |
+//   _____      _| | _____  ___ _ __
+//  / __\ \ /\ / / |/ / _ \/ _ \ '_ \
+//  \__ \\ V  V /|   <  __/  __/ |_) |
+//  |___/ \_/\_/ |_|\_\___|\___| .__/
+//                             | |
+//                             |_|
+// https://github.com/swkeep
+
+// ESP32 connection state, serial ports/WebREPL, run/stop, SD-card mounting and
+// startup. Transfers, device stats, and the ESP32 tools dialog live in their
+// own composables; this module owns the board lifecycle.
+import sharedConfig from "../../shared/config.json";
+import { api, post } from "../lib/api.js";
+import { boardStatusLabel } from "../lib/board.js";
+import { useUiStore } from "../stores/ui.js";
+
+const SD_SETTINGS_KEY = "workbench.sdSettings";
+const SD_LIMITS = sharedConfig.sd.limits;
+const SD_FREQ_STEP = sharedConfig.sd.freqStep;
+const SD_DEFAULT_SETTINGS = { path: sharedConfig.sd.root, ...sharedConfig.sd.defaults };
+const LAST_BOARD_KEY = "workbench.lastBoard";
+const BACKEND_SESSION_KEY = "workbench.backendSession";
+
+/* Shared with backend/config.py through shared/config.json, inlined at build
+   time. The backend reads the same value at start-up, so a stale process is
+   caught instead of silently keeping old transfer code. */
+const UI_BUILD = sharedConfig.build;
+
+export function useBoard(ctx, { transfer, stats }) {
+  const { store } = ctx;
+  const ui = useUiStore();
+  let statusTimer = 0;
+
+  try {
+    const stored = JSON.parse(localStorage.getItem(SD_SETTINGS_KEY) || "null");
+    if (stored && typeof stored === "object") store.sdPins = { ...SD_DEFAULT_SETTINGS, ...stored };
+  } catch {
+    // Private mode: fall back to the defaults.
+  }
+
+  /* --------------------------------------------------------------- running */
+
+  function setRunning(value) {
+    store.running = value;
+  }
+
+  async function runScript(selectionOnly = false) {
+    selectionOnly = selectionOnly === true;
+    const doc = ctx.editor.activeDoc();
+    if (!doc) return ctx.shell.shellWrite("note", "Open a file (or start a new one) before running.");
+    if (store.running) return;
+    let code = doc.content;
+    if (selectionOnly) {
+      const selection = store.view?.state.selection.main;
+      if (!selection || selection.empty) {
+        return ctx.shell.shellWrite("note", "Select some code in the editor before running the selection.");
+      }
+      code = store.view.state.sliceDoc(selection.from, selection.to);
+      if (!code.trim()) return ctx.shell.shellWrite("note", "The selected code is empty.");
+    }
+    setRunning(true);
+    ctx.shell.shellWrite("note", `>>> Run ${selectionOnly ? "selection from " : ""}${doc.path || doc.label}`);
+    try {
+      const result = await post("/api/run", { code, path: doc.path || "" });
+      ctx.shell.printResult(result);
+      ctx.shell.renderVariables(result.vars, "This run did not create any variables.");
+      ctx.shell.shellWrite("note", "Program finished on the ESP32.");
+    } catch (error) {
+      ctx.shell.shellWrite("err", error.message);
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  async function stopRun() {
+    try {
+      await post("/api/stop");
+      ctx.shell.shellWrite("note", "Interrupted the ESP32.");
+      ctx.shell.renderVariables([], "Interrupt the board and evaluate something to see its variables.");
+    } catch (error) {
+      ctx.shell.shellWrite("err", error.message);
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  async function restartShell() {
+    try {
+      await post("/api/restart");
+      ctx.shell.renderVariables([]);
+      ctx.shell.shellWrite("note", "ESP32 restarted (soft reboot).");
+    } catch (error) {
+      ctx.shell.shellWrite("err", error.message);
+    }
+  }
+
+  /* --------------------------------------------------------------- status */
+
+  function renderLanguageStatus(info = store.languageStatusInfo) {
+    store.languageStatusInfo = info || store.languageStatusInfo;
+  }
+
+  function setConnectionBusy(active, message = "") {
+    store.connectionBusy = active;
+    if (active && message) ui.status.workspace = message;
+  }
+
+  function applyStatus(info) {
+    if (!store.buildWarned && info.build !== UI_BUILD) {
+      store.buildWarned = true;
+      ctx.shell.shellWrite(
+        "err",
+        `The PySoup backend is running an older build (${info.build || "unknown"}). ` +
+        `Restart the backend so it loads build ${UI_BUILD}.`
+      );
+    }
+    renderLanguageStatus(info);
+    store.webreplAvailable = info.webrepl !== false;
+    store.devicePort = info.device?.port || "";
+    store.deviceTransport = info.device?.transport || "";
+    store.deviceConnected = !!info.device?.connected;
+    store.detectedDeviceInfo = info.device_info || null;
+    if (!store.deviceConnected) {
+      store.mipListLoaded = false;
+      ui.devtools.open = false;
+      if (ui.stats.open) stats.setStatsOpen(false);
+      ui.setDevToolStatus("Connect an ESP32 MicroPython board to use these tools.");
+    }
+    store.sdMounted = !!info.sd?.mounted;
+    store.sdManaged = !!info.sd?.managed;
+    store.SD_ROOT = info.sd?.path || store.sdPins.path || SD_DEFAULT_SETTINGS.path;
+
+    ui.status.workspace = store.deviceConnected
+      ? boardStatusLabel(store.devicePort, store.deviceTransport)
+      : "not connected";
+  }
+
+  /* ------------------------------------------------------------- SD card */
+
+  function saveSdSettings(values) {
+    store.sdPins = { ...SD_DEFAULT_SETTINGS, ...values };
+    try {
+      localStorage.setItem(SD_SETTINGS_KEY, JSON.stringify(store.sdPins));
+    } catch {
+      // Persisting the wiring is optional.
+    }
+  }
+
+  async function editSdSettings() {
+    const path = await ctx.dialogs.ask(
+      "SD card mount path",
+      "Choose where PySoup should mount the card. Existing board mounts are detected automatically.",
+      store.sdPins.path || SD_DEFAULT_SETTINGS.path,
+      "Next"
+    );
+    if (!path) return;
+    const values = await ctx.dialogs.askFields(
+      "SD card wiring",
+      "SPI bus and pins of the card reader on this board. Mounting uses them, and the sdcard.py SPI driver is uploaded to the board the first time.",
+      [
+        { key: "spi", label: "SPI bus", value: store.sdPins.spi, min: SD_LIMITS.spi[0], max: SD_LIMITS.spi[1] },
+        { key: "sck", label: "SCK pin", value: store.sdPins.sck, min: SD_LIMITS.sck[0], max: SD_LIMITS.sck[1] },
+        { key: "mosi", label: "MOSI pin", value: store.sdPins.mosi, min: SD_LIMITS.mosi[0], max: SD_LIMITS.mosi[1] },
+        { key: "miso", label: "MISO pin", value: store.sdPins.miso, min: SD_LIMITS.miso[0], max: SD_LIMITS.miso[1] },
+        { key: "cs", label: "CS pin", value: store.sdPins.cs, min: SD_LIMITS.cs[0], max: SD_LIMITS.cs[1] },
+        { key: "freq", label: "Frequency (Hz)", value: store.sdPins.freq, min: SD_LIMITS.freq[0], max: SD_LIMITS.freq[1], step: SD_FREQ_STEP },
+      ]
+    );
+    if (!values) return;
+    values.path = path.startsWith("/") ? path : "/" + path;
+    saveSdSettings(values);
+    ctx.shell.shellWrite(
+      "note",
+      `SD card settings saved: mount path ${store.sdPins.path}, SPI ${store.sdPins.spi}, sck ${store.sdPins.sck}, mosi ${store.sdPins.mosi}, miso ${store.sdPins.miso}, cs ${store.sdPins.cs}, ${store.sdPins.freq} Hz.`
+    );
+  }
+
+  async function toggleSd() {
+    if (!store.deviceConnected) {
+      ctx.shell.shellWrite("note", "Connect an ESP32 before using its SD card.");
+      return;
+    }
+    if (store.sdMounted) {
+      if (!store.sdManaged) {
+        ctx.shell.shellWrite("note", `The board already has an SD card mounted at ${store.SD_ROOT}; it remains under board control.`);
+        return;
+      }
+      if ([...store.docs.values()].some((doc) => doc.path?.startsWith(store.SD_ROOT + "/") && ctx.editor.isDirty(doc))) {
+        ctx.shell.shellWrite("err", "Save or close the changed SD card files before unmounting.");
+        return;
+      }
+      if (!confirm("Unmount the SD card? Nothing is deleted; the files stay on the card.")) return;
+      try {
+        await post("/api/sd/unmount");
+        store.sdMounted = false;
+        store.sdManaged = false;
+        store.treeChildren.delete(store.SD_ROOT);
+        await ctx.tree.refreshTree({ reload: true });
+        ctx.shell.shellWrite("note", "SD card unmounted.");
+      } catch (error) {
+        ctx.shell.shellWrite("err", "Could not unmount the SD card: " + error.message);
+      }
+      return;
+    }
+    transfer.showTransfer("Mounting SD card");
+    try {
+      const result = await post("/api/sd/mount", store.sdPins);
+      store.sdMounted = !!result.mounted;
+      store.sdManaged = !!result.managed;
+      store.SD_ROOT = result.path || store.sdPins.path || SD_DEFAULT_SETTINGS.path;
+      await ctx.tree.refreshTree({ reload: true });
+      ctx.shell.shellWrite(
+        "note",
+        `SD card mounted at ${store.SD_ROOT} (${result.config}).${result.driver === "uploaded"
+          ? " sdcard.py was uploaded to the board."
+          : ""} It works like any folder: create, edit, rename, move and delete files there.`
+      );
+    } catch (error) {
+      ctx.shell.shellWrite("err", error.message);
+    } finally {
+      transfer.hideTransfer(300);
+    }
+  }
+
+  /* ------------------------------------------------------------ connections */
+
+  function backendRestarted(session) {
+    if (!session) return false;
+    let previous = null;
+    try {
+      previous = sessionStorage.getItem(BACKEND_SESSION_KEY);
+      sessionStorage.setItem(BACKEND_SESSION_KEY, session);
+    } catch {
+      return false;
+    }
+    return !!previous && previous !== session;
+  }
+
+  function rememberedBoard() {
+    try {
+      return JSON.parse(localStorage.getItem(LAST_BOARD_KEY) || "null");
+    } catch {
+      return null;
+    }
+  }
+
+  function rememberBoard(board) {
+    if (!board) return;
+    try {
+      localStorage.setItem(LAST_BOARD_KEY, JSON.stringify(board));
+    } catch {
+      // Private mode or a full quota: remembering is optional.
+    }
+  }
+
+  function maybeOfferReconnect(info) {
+    const board = rememberedBoard();
+    const restarted = backendRestarted(info?.session);
+    const isWebRepl = board?.transport === "webrepl";
+    if (!restarted || info?.device?.connected || (isWebRepl ? !board?.host : !board?.port)) {
+      ui.setReconnect(false);
+      return;
+    }
+    ui.setReconnect(
+      true,
+      isWebRepl
+        ? `Last board: ${board.host} over Wi-Fi. Re-enter its WebREPL password to reconnect.`
+        : `Last board: ${board.port}. The backend restarted, so its serial session is closed.`
+    );
+  }
+
+  async function refreshPorts() {
+    if (store.portsRefreshing || store.connectionBusy || store.connectionDialogOpen) return [];
+    store.portsRefreshing = true;
+    try {
+      const data = await api("/api/ports");
+      store.ports = data.ports || [];
+      if (data.error) ctx.shell.shellWrite("err", data.error);
+      return store.ports;
+    } catch (error) {
+      ctx.shell.shellWrite("err", error.message);
+      return [];
+    } finally {
+      store.portsRefreshing = false;
+    }
+  }
+
+  function hasDirtyDocs() {
+    return [...store.docs.values()].some(ctx.editor.isDirty);
+  }
+
+  async function chooseInterpreter(value) {
+    if (!value || store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0 || store.running || store.shellSessionId ||
+      (value === store.devicePort && store.deviceConnected)) return;
+    if (hasDirtyDocs() && !confirm("After the new board connects, close the current board's open tabs and discard unsaved edits?")) return;
+    ui.setReconnect(false);
+    setConnectionBusy(true, `Connecting to ${value}…`);
+    try {
+      const info = await post("/api/interpreter", { port: value, baud: sharedConfig.serialBaud });
+      ctx.editor.closeAllDocs();
+      applyStatus(info);
+      rememberBoard({ transport: "serial", port: info.device.port });
+      store.currentDir = "/";
+      await ctx.tree.refreshTree();
+      ctx.shell.shellWrite("note", `Connected to ${info.device.port}. The Shell runs on the board over this serial port, board files are on the left, and Run sends this editor to the board.`);
+    } catch (error) {
+      ctx.shell.shellWrite("err", "Could not connect: " + error.message);
+      try {
+        applyStatus(await api("/api/status"));
+        await ctx.tree.refreshTree();
+      } catch {
+        // Keep the previous connection state.
+      }
+    } finally {
+      setConnectionBusy(false);
+    }
+  }
+
+  async function connectWebRepl(defaultHost = "", defaultPort = 8266) {
+    if (store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0 || store.running || store.shellSessionId) return;
+    store.connectionDialogOpen = true;
+    let values;
+    try {
+      values = await ctx.dialogs.askFields(
+        "Connect ESP32 over the local network",
+        "Connect to the ESP32 using its IP address and WebREPL. The board must be connected to Wi-Fi, and your computer must be on the same local network (Wi-Fi or wired Ethernet).",
+        [
+          { key: "host", label: "ESP32 IP address or hostname", type: "text", value: defaultHost, placeholder: "192.168.1.50", required: true },
+          { key: "webrepl_port", label: "WebREPL port", type: "number", value: defaultPort, min: 1, max: 65535 },
+          { key: "password", label: "WebREPL password", type: "password", value: "", autocomplete: "current-password", required: true },
+        ],
+        "Connect"
+      );
+    } finally {
+      store.connectionDialogOpen = false;
+    }
+    if (!values) return;
+    const host = values.host.trim();
+    if (hasDirtyDocs() && !confirm("After the new board connects, close the current board's open tabs and discard unsaved edits?")) return;
+    ui.setReconnect(false);
+    setConnectionBusy(true, `Connecting to ${host} over Wi-Fi…`);
+    try {
+      const info = await post("/api/interpreter", {
+        transport: "webrepl",
+        host,
+        webrepl_port: values.webrepl_port,
+        password: values.password,
+      });
+      ctx.editor.closeAllDocs();
+      applyStatus(info);
+      rememberBoard({ transport: "webrepl", host, webrepl_port: values.webrepl_port });
+      store.currentDir = "/";
+      await ctx.tree.refreshTree();
+      ctx.shell.shellWrite("note", `Connected to ${info.device.port}. The Shell, board files, Run, and Stop now use WebREPL over Wi-Fi.`);
+    } catch (error) {
+      ctx.shell.shellWrite("err", "Could not connect over Wi-Fi: " + error.message);
+      try {
+        applyStatus(await api("/api/status"));
+        await ctx.tree.refreshTree();
+      } catch {
+        // Keep the current view if the backend itself is unavailable.
+      }
+    } finally {
+      setConnectionBusy(false);
+    }
+  }
+
+  function offerWebRepl() {
+    const board = rememberedBoard();
+    connectWebRepl(board?.transport === "webrepl" ? board.host : "", board?.webrepl_port || 8266);
+  }
+
+  function reconnectRememberedBoard() {
+    const board = rememberedBoard();
+    ui.setReconnect(false);
+    if (board?.transport === "webrepl" && board.host) {
+      connectWebRepl(board.host, board.webrepl_port || 8266);
+    } else if (board?.port) {
+      chooseInterpreter(board.port);
+    }
+  }
+
+  async function disconnectBoard() {
+    if (!store.deviceConnected || store.connectionBusy || store.treeRefreshCount > 0) return;
+    if (store.running || store.shellSessionId) {
+      ctx.shell.shellWrite("note", "Stop the running program before disconnecting from the board.");
+      return;
+    }
+    const previous = store.devicePort;
+    setConnectionBusy(true, "Disconnecting from ESP32…");
+    try {
+      const info = await post("/api/disconnect");
+      applyStatus(info);
+      await ctx.tree.refreshTree();
+      ctx.shell.shellWrite("note", `Disconnected from ${previous}. Open tabs and unsaved edits were kept.`);
+    } catch (error) {
+      ctx.shell.shellWrite("err", `Could not disconnect cleanly: ${error.message}`);
+      try {
+        const info = await api("/api/status");
+        applyStatus(info);
+        if (!info.device?.connected) await ctx.tree.refreshTree();
+      } catch {
+        // Keep the last visible state if the backend is unavailable.
+      }
+    } finally {
+      setConnectionBusy(false);
+    }
+  }
+
+  /* --------------------------------------------------------------- startup */
+
+  async function boot() {
+    let info = null;
+    try {
+      info = await api("/api/status");
+      applyStatus(info);
+    } catch (error) {
+      ctx.shell.shellWrite("err", error.message);
+    }
+    await refreshPorts();
+    await ctx.tree.refreshTree();
+    if (info) maybeOfferReconnect(info);
+    setRunning(false);
+    ctx.shell.refreshSessionVars();
+    statusTimer = setInterval(() => {
+      api("/api/status").then(renderLanguageStatus).catch(() => { });
+    }, 1500);
+  }
+
+  function dispose() {
+    clearInterval(statusTimer);
+    transfer.dispose();
+    stats.dispose();
+  }
+
+  return {
+    boot,
+    dispose,
+    setRunning,
+    renderLanguageStatus,
+    refreshPorts,
+    chooseInterpreter,
+    connectWebRepl,
+    offerWebRepl,
+    disconnectBoard,
+    reconnectRememberedBoard,
+    toggleSd,
+    editSdSettings,
+    runScript,
+    stopRun,
+    restartShell,
+  };
+}
