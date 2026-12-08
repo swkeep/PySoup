@@ -437,6 +437,10 @@ class Device:
             # changes files. Force cached files to be fingerprinted before reuse.
             self.session += 1
             self._zlib = None
+            detected_sd = self._detect_sd()
+            self.sd_path = detected_sd or SD_ROOT
+            self.sd_mounted = bool(detected_sd)
+            self.sd_managed = False
 
     def variables(self):
         script = (
