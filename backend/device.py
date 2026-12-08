@@ -517,45 +517,8 @@ class Device:
         return entries
 
     def tree(self):
-        """List board paths for an explicit whole-device transfer."""
-        script = (
-            "import os\n"
-            "_stack=['/']\n"
-            "_count=0\n"
-            "while _stack and _count<3000:\n"
-            " _p=_stack.pop()\n"
-            " try:\n"
-            "  _names=os.listdir(_p)\n"
-            " except Exception:\n"
-            "  _names=[]\n"
-            " for _name in _names:\n"
-            "  _q=(_p+'/'+_name) if _p!='/' else '/'+_name\n"
-            "  _size=0\n"
-            "  _dir=False\n"
-            "  try:\n"
-            "   _st=os.stat(_q)\n"
-            "   _dir=bool(_st[0]&0x4000)\n"
-            "   if not _dir: _size=_st[6]\n"
-            "  except Exception:\n"
-            "   pass\n"
-            "  print(('D' if _dir else 'F')+'\\t'+_q+'\\t'+str(_size))\n"
-            "  _count+=1\n"
-            "  if _dir: _stack.append(_q)\n"
-        )
-        result = self.execute(script, timeout=45)
-        entries = []
-        for line in result["stdout"].splitlines():
-            bits = line.split("\t", 2)
-            if len(bits) != 3 or bits[0] not in ("D", "F"):
-                continue
-            path = bits[1]
-            entries.append({
-                "name": path.rstrip("/").split("/")[-1] or path,
-                "directory": bits[0] == "D",
-                "size": int(bits[2] or 0),
-                "path": path,
-            })
-        return entries
+        """List every board path, one directory at a time to avoid output caps."""
+        return self.walk()
 
     @_transaction
     def _read_bytes(self, path, progress=True):
