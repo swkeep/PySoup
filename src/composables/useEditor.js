@@ -16,6 +16,7 @@ import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection, ho
 import { defaultKeymap, history, indentWithTab } from "@codemirror/commands";
 import { python } from "@codemirror/lang-python";
 import { foldGutter, foldKeymap } from "@codemirror/language";
+import { search, searchKeymap } from "@codemirror/search";
 import {
   autocompletion,
   completionKeymap,
@@ -263,6 +264,7 @@ export function useEditor(ctx) {
     const extensions = [
       history(),
       foldGutter(),
+      search(),
       closeBrackets(),
       lineNumbers(),
       lintGutter(),
@@ -273,6 +275,7 @@ export function useEditor(ctx) {
         ...completionKeymap.filter((binding) => binding.key !== "Enter"),
         ...closeBracketsKeymap,
         ...lintKeymap,
+        ...searchKeymap,
         { key: "Tab", run: acceptCompletion },
         { key: "F12", run: () => navigateSymbol("definition") },
         { key: "Shift-F12", run: () => navigateSymbol("references") },
