@@ -43,9 +43,15 @@ UNMOUNT_SD_SCRIPT = (
 )
 
 MOVE_SCRIPT = (
-    "import os\n"
+    "import errno, os\n"
     "_s=%r\n"
     "_d=%r\n"
+    "try:\n"
+    " os.stat(_d)\n"
+    "except OSError as _e:\n"
+    " if not _e.args or _e.args[0]!=errno.ENOENT: raise\n"
+    "else:\n"
+    " raise OSError('Destination already exists: '+_d)\n"
     "def _dir(p):\n"
     " try:\n"
     "  os.listdir(p)\n"
