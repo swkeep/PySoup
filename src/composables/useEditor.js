@@ -15,7 +15,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection, hoverTooltip } from "@codemirror/view";
 import { defaultKeymap, history, indentWithTab } from "@codemirror/commands";
 import { python } from "@codemirror/lang-python";
-import { foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import {
   autocompletion,
@@ -264,6 +264,7 @@ export function useEditor(ctx) {
     const extensions = [
       history(),
       foldGutter(),
+      bracketMatching(),
       search(),
       closeBrackets(),
       lineNumbers(),
