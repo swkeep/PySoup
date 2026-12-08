@@ -15,7 +15,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection, hoverTooltip } from "@codemirror/view";
 import { defaultKeymap, history, indentWithTab } from "@codemirror/commands";
 import { python } from "@codemirror/lang-python";
-import { foldGutter, foldKeymap } from "@codemirror/language";
+import { foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import {
   autocompletion,
@@ -291,6 +291,7 @@ export function useEditor(ctx) {
         defaultKeymap: false,
       }),
       hoverTooltip(symbolHover, { hoverTime: 350 }),
+      indentOnInput(),
       python(),
       oneDark,
       EditorView.theme({
