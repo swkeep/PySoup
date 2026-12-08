@@ -392,6 +392,23 @@ class Device:
                 b"\x04", timeout, on_output, on_chunk,
                 discard_streamed=discard_output,
             )
+            if not out.endswith(b"\x04"):
+                # The command is still occupying the raw REPL. Interrupt it
+                # and re-enter raw mode before releasing the device lock.
+                try:
+                    recovered = self._enter_raw_repl(timeout=5)
+                except Exception:
+                    recovered = False
+                if recovered:
+                    raise RuntimeError(
+                        "ESP32 command timed out after %s seconds; it was interrupted."
+                        % timeout
+                    )
+                raise RuntimeError(
+                    "ESP32 command timed out after %s seconds and the raw REPL could not be "
+                    "recovered. Reconnect to the board."
+                    % timeout
+                )
             err = self._read_until(b"\x04", 5)
             self._read_until(b">", 3)
             return {
