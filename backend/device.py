@@ -433,6 +433,10 @@ class Device:
             self.port.reset_input_buffer()
             self.port.write(b"\x03\x03\x01")  # back into the raw REPL
             self._read_until(b">", 6)
+            # A soft reboot resets board globals and may run boot.py code that
+            # changes files. Force cached files to be fingerprinted before reuse.
+            self.session += 1
+            self._zlib = None
 
     def variables(self):
         script = (
