@@ -57,7 +57,7 @@ export const useWorkbenchStore = defineStore("workbench", {
     shellSessionCursor: 0,
     shellStarting: false,
     shellPromptTail: "",
-    boardBackupRunning: false,
+    boardBackupIds: new Set(),
     sessionVars: [],
     sessionVarsAt: 0,
 

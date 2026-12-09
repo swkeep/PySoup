@@ -185,43 +185,61 @@ export function useBoard(ctx, { transfer, stats }) {
     );
   }
 
-  async function toggleSd() {
-    if (!store.deviceConnected) {
+  function deviceSdState(deviceId) {
+    const device = store.devices.find((item) => item.id === deviceId);
+    return device?.sd || null;
+  }
+
+  function updateDeviceSd(deviceId, sd) {
+    const device = store.devices.find((item) => item.id === deviceId);
+    if (device) device.sd = { ...(device.sd || {}), ...sd };
+    if (deviceId === store.activeDeviceId) {
+      store.sdMounted = !!sd.mounted;
+      store.sdManaged = !!sd.managed;
+      if (sd.path) store.SD_ROOT = sd.path;
+    }
+  }
+
+  async function toggleSd(deviceId = store.activeDeviceId) {
+    if (!deviceId) {
       ctx.shell.shellWrite("note", "Connect an ESP32 before using its SD card.");
       return;
     }
-    if (store.sdMounted) {
-      if (!store.sdManaged) {
-        ctx.shell.shellWrite("note", `The board already has an SD card mounted at ${store.SD_ROOT}; it remains under board control.`);
+    const sd = deviceSdState(deviceId) || { mounted: false, managed: false, path: store.sdPins.path };
+    const root = sd.path || store.sdPins.path || SD_DEFAULT_SETTINGS.path;
+    if (sd.mounted) {
+      if (!sd.managed) {
+        ctx.shell.shellWrite("note", `The board already has an SD card mounted at ${root}; it remains under board control.`);
         return;
       }
-      if ([...store.docs.values()].some((doc) => doc.deviceId === store.activeDeviceId && doc.path?.startsWith(store.SD_ROOT + "/") && ctx.editor.isDirty(doc))) {
+      if ([...store.docs.values()].some((doc) => doc.deviceId === deviceId && doc.path?.startsWith(root + "/") && ctx.editor.isDirty(doc))) {
         ctx.shell.shellWrite("err", "Save or close the changed SD card files before unmounting.");
         return;
       }
       if (!confirm("Unmount the SD card? Nothing is deleted; the files stay on the card.")) return;
       try {
-        await post("/api/sd/unmount");
-        store.sdMounted = false;
-        store.sdManaged = false;
-        store.treeChildren.delete(`${store.activeDeviceId}::${store.SD_ROOT}`);
-        await ctx.tree.refreshTree({ reload: true });
+        await post("/api/sd/unmount", {}, { headers: deviceHeaders(deviceId) });
+        updateDeviceSd(deviceId, { mounted: false, managed: false, path: root });
+        store.treeChildren.delete(`${deviceId}::${root}`);
+        await ctx.tree.refreshDevice(deviceId);
         ctx.shell.shellWrite("note", "SD card unmounted.");
       } catch (error) {
         ctx.shell.shellWrite("err", "Could not unmount the SD card: " + error.message);
       }
       return;
     }
-    transfer.showTransfer("Mounting SD card", store.activeDeviceId);
+    transfer.showTransfer("Mounting SD card", deviceId);
     try {
-      const result = await post("/api/sd/mount", store.sdPins);
-      store.sdMounted = !!result.mounted;
-      store.sdManaged = !!result.managed;
-      store.SD_ROOT = result.path || store.sdPins.path || SD_DEFAULT_SETTINGS.path;
-      await ctx.tree.refreshTree({ reload: true });
+      const result = await post("/api/sd/mount", store.sdPins, { headers: deviceHeaders(deviceId) });
+      updateDeviceSd(deviceId, {
+        mounted: !!result.mounted,
+        managed: !!result.managed,
+        path: result.path || root,
+      });
+      await ctx.tree.refreshDevice(deviceId);
       ctx.shell.shellWrite(
         "note",
-        `SD card mounted at ${store.SD_ROOT} (${result.config}).${result.driver === "uploaded"
+        `SD card mounted at ${result.path || root} (${result.config}).${result.driver === "uploaded"
           ? " sdcard.py was uploaded to the board."
           : ""} It works like any folder: create, edit, rename, move and delete files there.`
       );
@@ -396,32 +414,44 @@ export function useBoard(ctx, { transfer, stats }) {
     }
   }
 
-  async function disconnectBoard() {
-    if (!store.deviceConnected || store.connectionBusy || store.treeRefreshCount > 0) return;
-    if ((store.running && store.runningDeviceId === store.activeDeviceId) || (store.shellSessionId && store.shellDeviceId === store.activeDeviceId)) {
+  function deviceLabel(device) {
+    return device.transport === "webrepl"
+      ? device.host || device.port
+      : device.port;
+  }
+
+  async function disconnectDevice(deviceId = store.activeDeviceId, { confirm: ask = true } = {}) {
+    if (!deviceId || store.connectionBusy || store.treeRefreshCount > 0) return;
+    const device = store.devices.find((item) => item.id === deviceId);
+    if (!device) return;
+    if ((store.running && store.runningDeviceId === deviceId) || (store.shellSessionId && store.shellDeviceId === deviceId)) {
       ctx.shell.shellWrite("note", "Stop the running program before disconnecting from the board.");
       return;
     }
-    const previous = store.devicePort;
-    setConnectionBusy(true, "Disconnecting from ESP32…");
+    const label = deviceLabel(device);
+    if (ask && !confirm(`Disconnect from ${label}? Open tabs and unsaved edits are kept.`)) return;
+    setConnectionBusy(true, `Disconnecting from ${label}…`);
     try {
-      const info = await post("/api/disconnect");
+      const info = await post("/api/disconnect", {}, { headers: deviceHeaders(deviceId) });
       applyStatus(info);
-      setActiveDeviceId(store.activeDeviceId);
       await ctx.tree.refreshTree({ reload: true });
-      ctx.shell.shellWrite("note", `Disconnected from ${previous}. Open tabs and unsaved edits were kept.`);
+      ctx.shell.shellWrite("note", `Disconnected from ${label}. Open tabs and unsaved edits were kept.`);
     } catch (error) {
       ctx.shell.shellWrite("err", `Could not disconnect cleanly: ${error.message}`);
       try {
         const info = await api("/api/status");
         applyStatus(info);
-        if (!info.device?.connected) await ctx.tree.refreshTree();
+        if (!info.devices?.some((item) => item.id === deviceId)) await ctx.tree.refreshTree();
       } catch {
         // Keep the last visible state if the backend is unavailable.
       }
     } finally {
       setConnectionBusy(false);
     }
+  }
+
+  function disconnectBoard() {
+    return disconnectDevice(store.activeDeviceId, { confirm: false });
   }
 
   /* --------------------------------------------------------------- startup */
@@ -464,6 +494,7 @@ export function useBoard(ctx, { transfer, stats }) {
     connectWebRepl,
     offerWebRepl,
     disconnectBoard,
+    disconnectDevice,
     reconnectRememberedBoard,
     toggleSd,
     editSdSettings,

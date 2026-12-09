@@ -496,7 +496,7 @@ class Device:
         return [{"name": name, "type": "property"} for name in names[:200]]
 
     # -- device filesystem -------------------------------------------------
-    def files(self, path="/"):
+    def files(self, path="/", strict=False):
         folder = normalize_path(path)
         script = (
             "import os\n"
@@ -508,6 +508,8 @@ class Device:
             " except Exception: print('F\\t'+_n+'\\t0')\n" % folder
         )
         result = self.execute(script, timeout=15)
+        if strict and result["stderr"].strip():
+            raise RuntimeError("Could not list %s: %s" % (folder, _board_error(result)))
         entries = []
         for line in result["stdout"].splitlines():
             bits = line.split("\t", 2)
@@ -522,13 +524,17 @@ class Device:
         return entries
 
     @_transaction
-    def walk(self):
-        """List every board file and directory without a whole-tree output cap."""
+    def walk(self, strict=False):
+        """List every board file and directory without a whole-tree output cap.
+
+        With strict=True a folder that cannot be listed raises instead of
+        disappearing from the result, so a backup never silently drops files.
+        """
         entries = []
         folders = ["/"]
         while folders:
             folder = folders.pop()
-            children = self.files(folder)
+            children = self.files(folder, strict=strict)
             entries.extend(children)
             folders.extend(entry["path"] for entry in children if entry["directory"])
         return entries
@@ -570,6 +576,46 @@ class Device:
         finally:
             if progress:
                 self.transfers.finish()
+
+    @_transaction
+    def stream_file(self, path, sink, block=8192, on_progress=None):
+        """Read a board file block by block and hand each block to sink.
+
+        One execute() per block keeps every raw-REPL call short, so a large
+        file cannot hit the single-command timeout that used to cut backups
+        short. Returns the number of bytes read.
+        """
+        target = normalize_path(path)
+        try:
+            stat = self.execute("import os\nprint(os.stat(%r)[6])\n" % target, timeout=10)
+            size = int(stat["stdout"].strip() or 0)
+        except Exception:
+            size = 0
+        if size <= 0:
+            data = self._read_bytes(target, progress=False)
+            if data:
+                sink(data)
+            return len(data)
+        done = 0
+        while done < size:
+            script = (
+                "import ubinascii\n"
+                "_f=open(%r,'rb')\n"
+                "_f.seek(%d)\n"
+                "print(ubinascii.b2a_base64(_f.read(%d)).decode().strip())\n"
+                "_f.close()\n" % (target, done, block)
+            )
+            result = self.execute(script, timeout=30)
+            data = b"".join(
+                base64.b64decode(line) for line in result["stdout"].splitlines() if line.strip()
+            )
+            if not data:
+                break
+            sink(data)
+            done += len(data)
+            if on_progress:
+                on_progress(done)
+        return done
 
     def fingerprint(self, path):
         """Size and rolling checksum of a file, computed on the board."""

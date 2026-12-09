@@ -25,19 +25,6 @@ const ctx = injectWorkbench();
 
 const menu = ref(null);
 const rootEntries = computed(() => sortNodes(store.treeRoot));
-const refreshDisabled = computed(() => !store.devices.length || store.treeRefreshCount > 0);
-const refreshTitle = computed(() => {
-  if (!store.devices.length) return 'Connect an ESP32 to refresh board files';
-  if (store.treeRefreshCount > 0) return 'Refreshing board files and open tabs...';
-  return 'Refresh board files and open tabs';
-});
-const sdTitle = computed(() => {
-  if (!store.deviceConnected) return 'Connect an ESP32 to mount its SD card';
-  if (store.sdMounted) {
-    return `SD card mounted at ${store.SD_ROOT}${store.sdManaged ? ' · click to unmount' : ' · mounted by board'}`;
-  }
-  return `Mount the SD card at ${store.sdPins.path} (right-click for settings)`;
-});
 
 function openMenu(payload) {
   menu.value = payload;
@@ -66,10 +53,6 @@ async function select(action) {
     ctx.tree.refreshTree({ reload: true });
   }
 }
-
-function refresh() {
-  ctx.tree.refreshTree({ reload: true, refreshOpenDocs: true, announce: true });
-}
 </script>
 
 <template>
@@ -78,58 +61,6 @@ function refresh() {
       <div class="panel">
         <div class="panel-heading">
           <span id="tree-title">ESP32 files</span>
-          <div class="panel-heading__actions">
-            <button class="icon icon--small" id="btn-new" title="New file (Ctrl+N)" @click="ctx.tree.newFile">
-              <i class="pi pi-file-plus" aria-hidden="true"></i>
-            </button>
-            <button class="icon icon--small" id="btn-new-folder" title="New folder" @click="ctx.tree.newFolder">
-              <i class="pi pi-folder-plus" aria-hidden="true"></i>
-            </button>
-            <button class="icon icon--small" id="btn-save" title="Save (Ctrl+S)" @click="ctx.tree.save">
-              <i class="pi pi-save" aria-hidden="true"></i>
-            </button>
-            <button
-              class="icon icon--small"
-              id="btn-backup"
-              type="button"
-              title="Download all board files as a ZIP backup"
-              aria-label="Download all board files as a ZIP backup"
-              :disabled="!store.deviceConnected || store.boardBackupRunning"
-              @click="ctx.tree.downloadBoardBackup"
-            >
-              <i class="pi pi-download" aria-hidden="true"></i>
-            </button>
-            <button
-              class="icon icon--small"
-              id="btn-sd"
-              type="button"
-              :class="{ 'icon--on': store.deviceConnected && store.sdMounted }"
-              :title="sdTitle"
-              :aria-label="sdTitle"
-              :aria-pressed="!!store.sdMounted"
-              :disabled="!store.deviceConnected"
-              @click="ctx.board.toggleSd"
-              @contextmenu.prevent="ctx.board.editSdSettings"
-            >
-              <i class="pi pi-database" aria-hidden="true"></i>
-            </button>
-            <button
-              class="icon icon--small"
-              id="btn-refresh"
-              :class="{ 'icon--spinning': store.treeRefreshCount > 0 }"
-              :title="refreshTitle"
-              :aria-label="refreshTitle"
-              :aria-busy="store.treeRefreshCount > 0"
-              :disabled="refreshDisabled"
-              @click="refresh"
-            >
-              <i class="pi pi-refresh" aria-hidden="true"></i>
-            </button>
-            <!-- Kept for keyboard/automation hooks; the visible action is #btn-new. -->
-            <button class="icon icon--small" id="btn-new-file" title="Create a file" hidden @click="ctx.tree.newFile">
-              <i class="pi pi-file" aria-hidden="true"></i>
-            </button>
-          </div>
         </div>
 
         <div v-if="ui.reconnect.visible" class="reconnect" id="reconnect">
@@ -156,7 +87,7 @@ function refresh() {
           </ul>
           <div v-else class="empty-state">
             {{ store.deviceConnected
-              ? 'No files on this ESP32 yet. Press ＋ to create main.py.'
+              ? 'No files on this ESP32 yet. Use the device toolbar to create main.py.'
               : 'Connect an ESP32 to browse its files.' }}
           </div>
         </div>

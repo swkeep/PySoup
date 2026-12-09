@@ -23,13 +23,16 @@ from .paths import normalize_path
 
 def create_board_backup(device, transfers):
     """Copy the connected board filesystem into a temporary ZIP archive.
+
+    Files are streamed into the archive block by block, so a large file never
+    runs into the single raw-REPL command timeout and the ZIP is complete.
     """
     work_dir = Path(tempfile.mkdtemp(prefix="board-backup-"))
     archive_path = work_dir / "backup.zip"
     transfer_started = False
     try:
         with device.lock:
-            entries = device.walk()
+            entries = device.walk(strict=True)
             total = sum(entry["size"] for entry in entries if not entry["directory"])
             transfers.begin("backup", "/", total)
             transfer_started = True
@@ -46,9 +49,13 @@ def create_board_backup(device, transfers):
                     if entry["directory"]:
                         archive.writestr(archive_name.rstrip("/") + "/", b"")
                         continue
-                    content = device._read_bytes(remote_path, progress=False)
-                    archive.writestr(archive_name, content)
-                    completed += len(content)
+                    with archive.open(archive_name, "w") as target:
+                        written = device.stream_file(
+                            remote_path,
+                            target.write,
+                            on_progress=lambda done, start=completed: transfers.update(start + done),
+                        )
+                    completed += written
                     transfers.update(completed)
             transfers.finish()
         filename = datetime.now().strftime("%Y-%m-%d_%H-%M.zip")

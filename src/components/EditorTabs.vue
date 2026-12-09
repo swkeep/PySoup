@@ -62,6 +62,6 @@ function close(key) {
         @keydown.stop
       >×</button>
     </div>
-    <button type="button" class="editor-tabs__new-tab" title="New file (Ctrl+N)" aria-label="New file" @click="ctx.tree.newFile">＋</button>
+    <button type="button" class="editor-tabs__new-tab" title="New file (Ctrl+N)" aria-label="New file" @click="ctx.tree.newFile()">＋</button>
   </div>
 </template>

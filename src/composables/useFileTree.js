@@ -23,6 +23,14 @@ export function useFileTree(ctx) {
     return `${deviceId}::${path}`;
   }
 
+  function deviceLabel(deviceId) {
+    const device = store.devices.find((item) => item.id === deviceId);
+    if (!device) return "the ESP32";
+    return device.transport === "webrepl"
+      ? `Wi-Fi · ${device.host || device.port}`
+      : `USB · ${device.port}`;
+  }
+
   function withDevice(nodes, deviceId, sdRoot = "") {
     return (nodes || []).map((node) => ({ ...node, deviceId, sdRoot, treeKey: scopedKey(deviceId, node.path) }));
   }
@@ -69,30 +77,54 @@ export function useFileTree(ctx) {
     }
   }
 
-  async function refreshTree({ reload = false, refreshOpenDocs = false, announce = false } = {}) {
+  async function refreshTree({ reload = false, refreshOpenDocs = false, announce = false, deviceId = "" } = {}) {
     store.treeRefreshCount += 1;
+    const scoped = !!deviceId;
     const expandedFolders = reload
-      ? [...store.treeChildren.keys()].filter((key) => !key.startsWith("@device:"))
+      ? [...store.treeChildren.keys()].filter((key) => !key.startsWith("@device:")
+        && (!scoped || key.startsWith(deviceId + "::")))
       : [];
     const folderErrors = [];
     try {
-      const data = await api("/api/tree");
-      store.devices = data.devices || [];
-      store.treeRoot = store.devices.map((device) => {
-        const key = `@device:${device.id}`;
-        store.treeChildren.set(key, withDevice(device.entries, device.id, device.sd?.path));
-        return {
-          deviceGroup: true,
-          deviceId: device.id,
-          name: device.transport === "webrepl" ? `Wi-Fi · ${device.host || device.port}` : `USB · ${device.port}`,
-          path: "/",
-          treeKey: key,
-          directory: true,
-          transport: device.transport,
-          host: device.host,
-          port: device.port,
-        };
-      });
+      const data = await api(scoped ? `/api/tree?device_id=${encodeURIComponent(deviceId)}` : "/api/tree");
+      const incoming = data.devices || [];
+      if (scoped) {
+        // Refresh one board without disturbing the other groups in the tree.
+        const updated = incoming.find((device) => device.id === deviceId);
+        if (updated) {
+          store.devices = store.devices.some((device) => device.id === deviceId)
+            ? store.devices.map((device) => (device.id === deviceId ? updated : device))
+            : [...store.devices, updated];
+          const key = `@device:${deviceId}`;
+          store.treeChildren.set(key, withDevice(updated.entries, deviceId, updated.sd?.path));
+          const group = store.treeRoot.find((node) => node.deviceGroup && node.deviceId === deviceId);
+          if (group) {
+            group.name = updated.transport === "webrepl"
+              ? `Wi-Fi · ${updated.host || updated.port}`
+              : `USB · ${updated.port}`;
+            group.transport = updated.transport;
+            group.host = updated.host;
+            group.port = updated.port;
+          }
+        }
+      } else {
+        store.devices = incoming;
+        store.treeRoot = store.devices.map((device) => {
+          const key = `@device:${device.id}`;
+          store.treeChildren.set(key, withDevice(device.entries, device.id, device.sd?.path));
+          return {
+            deviceGroup: true,
+            deviceId: device.id,
+            name: device.transport === "webrepl" ? `Wi-Fi · ${device.host || device.port}` : `USB · ${device.port}`,
+            path: "/",
+            treeKey: key,
+            directory: true,
+            transport: device.transport,
+            host: device.host,
+            port: device.port,
+          };
+        });
+      }
       await Promise.all(expandedFolders.map(async (key) => {
         const split = key.lastIndexOf("::");
         if (split < 0) return;
@@ -107,9 +139,11 @@ export function useFileTree(ctx) {
           folderErrors.push(`${path}: ${error.message}`);
         }
       }));
-      markNewFolders(store.treeRoot);
+      markNewFolders(scoped
+        ? store.treeRoot.filter((node) => node.deviceGroup && node.deviceId === deviceId)
+        : store.treeRoot);
 
-      const docResult = refreshOpenDocs ? await refreshOpenDocuments() : null;
+      const docResult = refreshOpenDocs ? await refreshOpenDocuments(deviceId) : null;
       if (!store.booted) {
         store.booted = true;
         const rootMain = store.treeRoot.flatMap((group) => store.treeChildren.get(group.treeKey) || [])
@@ -142,8 +176,10 @@ export function useFileTree(ctx) {
     }
   }
 
-  async function refreshOpenDocuments() {
-    const openDocs = [...store.docs.values()].filter((doc) => doc.path);
+  async function refreshOpenDocuments(deviceId = "") {
+    const openDocs = [...store.docs.values()].filter(
+      (doc) => doc.path && (!deviceId || doc.deviceId === deviceId)
+    );
     const results = await Promise.all(openDocs.map(async (doc) => {
       try {
         const raw = !!doc.binary;
@@ -184,12 +220,13 @@ export function useFileTree(ctx) {
     return summary;
   }
 
-  function newFile() {
-    const deviceId = store.activeDeviceId;
-    const folder = store.currentDir || "/";
+  function newFile(deviceId = store.activeDeviceId) {
+    const folder = store.deviceCurrentDirs.get(deviceId)
+      || (deviceId === store.activeDeviceId ? store.currentDir : "")
+      || "/";
     const suggested = folder === "/" ? "/main.py" : `${folder}/main.py`;
     ctx.dialogs.ask(
-      "New file on the ESP32",
+      `New file on ${deviceLabel(deviceId)}`,
       "The file is created on save. MicroPython runs /main.py (or boot.py) after a reset.",
       suggested
     ).then((value) => {
@@ -205,17 +242,18 @@ export function useFileTree(ctx) {
     });
   }
 
-  function newFolder() {
-    const deviceId = store.activeDeviceId;
-    const base = store.currentDir || "/";
-    ctx.dialogs.ask("New folder", "Name of the folder to create here.", "").then(async (value) => {
+  function newFolder(deviceId = store.activeDeviceId) {
+    const base = store.deviceCurrentDirs.get(deviceId)
+      || (deviceId === store.activeDeviceId ? store.currentDir : "")
+      || "/";
+    ctx.dialogs.ask(`New folder on ${deviceLabel(deviceId)}`, "Name of the folder to create here.", "").then(async (value) => {
       if (!value) return;
       if (!deviceId) return ctx.shell.shellWrite("note", "Connect an ESP32 before creating a board folder.");
       const path = normalizePath(base + "/" + value.replace(/^\/+|\/+$/g, ""));
       if (!path) return ctx.shell.shellWrite("err", "Enter a folder name.");
       try {
         await post("/api/mkdir", { path }, { headers: deviceHeaders(deviceId) });
-        await refreshTree();
+        await refreshTree({ deviceId });
       } catch (error) {
         ctx.shell.shellWrite("err", error.message);
       }
@@ -314,13 +352,28 @@ export function useFileTree(ctx) {
     }
   }
 
-  async function save() {
+  async function save(deviceId = "") {
+    if (deviceId) {
+      const dirty = [...store.docs.values()].filter(
+        (doc) => doc.deviceId === deviceId && !doc.binary && ctx.editor.isDirty(doc)
+      );
+      if (!dirty.length) {
+        ctx.shell.shellWrite("note", `No unsaved changes on ${deviceLabel(deviceId)}.`);
+        return;
+      }
+      for (const doc of dirty) await saveDoc(doc);
+      return;
+    }
     const doc = ctx.editor.activeDoc();
     if (!doc) return ctx.shell.shellWrite("note", "Nothing to save.");
     if (doc.path && doc.content === doc.saved) {
       ctx.shell.shellWrite("note", "No changes to save.");
       return;
     }
+    return saveDoc(doc);
+  }
+
+  async function saveDoc(doc) {
     const wasNew = !doc.path;
     if (!doc.path) {
       const target = await ctx.dialogs.ask(
@@ -349,9 +402,9 @@ export function useFileTree(ctx) {
       } else {
         detail = `${formatSize(written)} changed`;
       }
-      ctx.shell.shellWrite("note", `Saved ${doc.path} to the ESP32 (${detail})`);
+      ctx.shell.shellWrite("note", `Saved ${doc.path} to ${deviceLabel(doc.deviceId)} (${detail})`);
       // A new file needs a tree refresh to show up; an existing row is already there.
-      if (wasNew) await refreshTree();
+      if (wasNew) await refreshTree({ deviceId: doc.deviceId });
     } catch (error) {
       ctx.shell.shellWrite("err", "Save failed: " + error.message);
     } finally {
@@ -359,12 +412,16 @@ export function useFileTree(ctx) {
     }
   }
 
-  async function downloadBoardBackup() {
-    if (!store.deviceConnected || store.boardBackupRunning) return;
-    store.boardBackupRunning = true;
-    ctx.board.showTransfer("Backing up board files", store.activeDeviceId);
+  async function downloadBoardBackup(deviceId = store.activeDeviceId) {
+    if (!deviceId || store.boardBackupIds.has(deviceId)) return;
+    if (!store.devices.some((device) => device.id === deviceId)) {
+      ctx.shell.shellWrite("note", "Connect an ESP32 before downloading a backup.");
+      return;
+    }
+    store.boardBackupIds.add(deviceId);
+    ctx.board.showTransfer(`Backing up ${deviceLabel(deviceId)}`, deviceId);
     try {
-      const response = await fetch("/api/backup.zip", { headers: deviceHeaders(store.activeDeviceId) });
+      const response = await fetch("/api/backup.zip", { headers: deviceHeaders(deviceId) });
       if (!response.ok) {
         let message = `HTTP ${response.status}`;
         try {
@@ -379,13 +436,18 @@ export function useFileTree(ctx) {
       const disposition = response.headers.get("content-disposition") || "";
       const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || "board-backup.zip";
       downloadBlob(blob, filename);
-      ctx.shell.shellWrite("note", `Downloaded ${filename} (${formatSize(blob.size)}).`);
+      ctx.shell.shellWrite("note", `Downloaded ${filename} from ${deviceLabel(deviceId)} (${formatSize(blob.size)}).`);
     } catch (error) {
-      ctx.shell.shellWrite("err", `Could not back up the board: ${error.message}`);
+      ctx.shell.shellWrite("err", `Could not back up ${deviceLabel(deviceId)}: ${error.message}`);
     } finally {
-      store.boardBackupRunning = false;
+      store.boardBackupIds.delete(deviceId);
       ctx.board.hideTransfer(350);
     }
+  }
+
+  function refreshDevice(deviceId) {
+    if (!deviceId) return Promise.resolve({ ok: false });
+    return refreshTree({ reload: true, refreshOpenDocs: true, deviceId });
   }
 
   function webreplStartPresent(source) {
@@ -453,6 +515,7 @@ export function useFileTree(ctx) {
 
   return {
     refreshTree,
+    refreshDevice,
     toggleFolder,
     newFile,
     newFolder,

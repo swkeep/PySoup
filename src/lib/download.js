@@ -17,5 +17,7 @@ export function downloadBlob(blob, filename) {
   link.href = url;
   link.download = filename;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Keep the URL alive long enough for a large download (a full board backup)
+  // to start; revoking too early can truncate it in some browsers.
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }

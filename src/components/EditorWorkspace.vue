@@ -83,7 +83,7 @@ function onSplitterDown(event) {
           <strong>Open a file to start</strong>
           <p class="welcome__copy">Choose a script in <b>ESP32 files</b>, or create a new one. Run sends it to the board, and the Shell below runs MicroPython interactively.</p>
           <div class="welcome__actions">
-            <button type="button" class="welcome__button" @click="ctx.tree.newFile">
+            <button type="button" class="welcome__button" @click="ctx.tree.newFile()">
               <i class="pi pi-plus" aria-hidden="true"></i>
               New file
             </button>

@@ -1100,22 +1100,216 @@
   }
 
   .tree__row--device {
-    height: 30px;
-    margin-top: 3px;
-    border-radius: 3px;
+    height: 31px;
+    margin: 4px 0 0;
+    padding-right: 4px;
+    border: 1px solid #2e2e2e;
+    border-left: 2px solid var(--device-accent-line, #3d5a78);
+    border-bottom: 0;
+    border-radius: 0;
+    background: linear-gradient(180deg, #272727 0%, #202020 100%);
     color: #e8e8e8;
     font-weight: 600;
   }
 
-  .tree__row--device .tree__file-icon { color: #79b8ff }
+  .tree__row--device:hover {
+    background: linear-gradient(180deg, #2c2c2c 0%, #242424 100%);
+  }
+
+  .tree__row--device .tree__file-icon { color: var(--device-accent, #79b8ff) }
+
+  .tree__row--device-active {
+    background:
+      linear-gradient(180deg, var(--device-accent-soft) 0%, var(--device-accent-faint) 100%),
+      linear-gradient(180deg, #202020 0%, #1b1b1b 100%);
+    border-color: var(--device-accent-line);
+    border-left-color: var(--device-accent);
+    color: #fff;
+    box-shadow: inset 0 1px 0 var(--device-accent-glow);
+  }
+
+  .tree__row--device-active:hover {
+    background:
+      linear-gradient(180deg, var(--device-accent-soft) 0%, var(--device-accent-faint) 100%),
+      linear-gradient(180deg, #262626 0%, #202020 100%);
+  }
+
+  .tree__row--device-active .tree__file-icon { color: var(--device-accent) }
+
+  .tree__row--device-active .tree__device-ip {
+    border-color: var(--device-accent-line);
+    background: var(--device-accent-faint);
+    color: #e6e6e6;
+  }
 
   .tree__device-ip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     margin-left: auto;
-    padding: 2px 5px;
-    border: 1px solid #383838;
+    padding: 2px 6px;
+    border: 1px solid #3a3a3a;
     border-radius: 3px;
+    background: rgba(255, 255, 255, .04);
     color: #a9b8c7;
     font: 10px ui-monospace, monospace;
+  }
+
+  .tree__device-dot {
+    width: 5px;
+    height: 5px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--device-accent, var(--green));
+    box-shadow: 0 0 4px var(--device-accent-line, rgba(76, 217, 100, .55));
+  }
+
+  .tree__device-actions {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    width: auto;
+    height: 28px;
+    margin: 0;
+    padding: 2px 4px;
+    border: 1px solid #2e2e2e;
+    border-left: 2px solid var(--device-accent-line, #3d5a78);
+    border-radius: 0;
+    background: linear-gradient(180deg, #212121 0%, #1c1c1c 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03);
+  }
+
+  .tree__device-actions-group {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+  }
+
+  .tree__device-actions-group--end {
+    margin-left: auto;
+  }
+
+  .tree__device-actions-sep {
+    width: 1px;
+    height: 14px;
+    margin: 0 1px;
+    background: #343434;
+  }
+
+  .tree__device-action {
+    position: relative;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    border-radius: 3px;
+    color: #a6a6a6;
+    transition: background .12s ease, color .12s ease;
+  }
+
+  .tree__device-action:hover {
+    background: #303030;
+    color: #fff;
+  }
+
+  .tree__device-action:disabled {
+    opacity: .35;
+    cursor: default;
+  }
+
+  .tree__device-action:disabled:hover {
+    background: none;
+    color: #a6a6a6;
+  }
+
+  .tree__device-action .pi {
+    font-size: 13px;
+    line-height: 1;
+  }
+
+  .tree__device-action--on {
+    background: #2b2418;
+    color: #e8c07a;
+  }
+
+  .tree__device-action--on:hover {
+    background: #3a3020;
+    color: #ffd99a;
+  }
+
+  .tree__device-action--danger:hover {
+    background: #302020;
+    color: #f08a84;
+  }
+
+  .tree__device-action--dirty::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--amber);
+    box-shadow: 0 0 0 1px #1c1c1c;
+  }
+
+  .tree__device-action--busy .pi {
+    animation: transfer-spin .9s linear infinite;
+  }
+
+  .tree__device-action--busy:disabled {
+    opacity: .75;
+  }
+
+  .tree__device-actions--active {
+    background:
+      linear-gradient(180deg, var(--device-accent-faint) 0%, transparent 100%),
+      linear-gradient(180deg, #1b1b1b 0%, #171717 100%);
+    border-color: var(--device-accent-line);
+    border-left-color: var(--device-accent);
+    box-shadow: inset 0 1px 0 var(--device-accent-glow);
+  }
+
+  .tree__device-actions--active .tree__device-actions-sep {
+    background: var(--device-accent-line);
+  }
+
+  .tree__device-actions--active .tree__device-action:not(.tree__device-action--on) {
+    color: #c6c6c6;
+  }
+
+  .tree__device-actions--active .tree__device-action:not(.tree__device-action--on):not(.tree__device-action--danger):hover {
+    background: var(--device-accent-hover);
+    color: #fff;
+  }
+
+  .tree__device-actions--active .tree__device-action:disabled:hover {
+    background: none;
+    color: #c6c6c6;
+  }
+
+  .tree__device-actions--active .tree__device-action--dirty::after {
+    box-shadow: 0 0 0 1px #1b1b1b;
+  }
+
+  .tree__item--device > .tree__list {
+    position: relative;
+    padding-top: 4px;
+    border-right: 1px solid #2e2e2e;
+    border-bottom: 1px solid #2e2e2e;
+    background-color: #181818;
+    background-image: linear-gradient(90deg, var(--device-accent-faint) 0%, transparent 60%);
+  }
+
+  .tree__item--device > .tree__list::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 2px;
+    background: var(--device-accent-line);
   }
 
   .tree__row--active-file {

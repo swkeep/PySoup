@@ -113,7 +113,10 @@ def api_variables(request, body):
 @json_endpoint
 def api_tree(request, body):
     devices = []
+    only = query_param(request, "device_id")
     for session in workbench(request).connected_sessions():
+        if only and session.id != only:
+            continue
         item = session.public()
         try:
             item["entries"] = session.device.tree()
