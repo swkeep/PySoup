@@ -10,7 +10,7 @@
 
 // Transfer overlay polling. This is presentation-only: the UI store holds the
 // progress the overlay renders, and the timer never owns board state.
-import { api } from "../lib/api.js";
+import { api, deviceHeaders } from "../lib/api.js";
 import { useUiStore } from "../stores/ui.js";
 
 export function useBoardTransfer() {
@@ -19,8 +19,9 @@ export function useBoardTransfer() {
   let transferTimer = 0;
   let transferHideTimer = 0;
   let polling = false;
+  let targetDeviceId = "";
 
-  function showTransfer(title) {
+  function showTransfer(title, deviceId = "") {
     clearTimeout(transferHideTimer);
     clearInterval(transferTimer);
     ui.transfer = {
@@ -33,6 +34,7 @@ export function useBoardTransfer() {
       progress: 0,
     };
     transferStart = Date.now();
+    targetDeviceId = deviceId;
     transferTimer = setInterval(pollTransfer, 180);
     pollTransfer();
   }
@@ -42,7 +44,7 @@ export function useBoardTransfer() {
     polling = true;
     ui.transfer.elapsed = ((Date.now() - transferStart) / 1000).toFixed(1) + "s";
     try {
-      const state = await api("/api/transfer");
+      const state = await api("/api/transfer", { headers: deviceHeaders(targetDeviceId) });
       if (!state.active) return;
       ui.transfer.path = state.path || "";
       if (state.total > 0) {

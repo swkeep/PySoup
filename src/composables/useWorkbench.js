@@ -44,7 +44,7 @@ export function useWorkbench(rootRef) {
   // Board features are composed into the single ctx.board facade that the
   // components already use, while each controller keeps its own state/timers.
   const transfer = useBoardTransfer();
-  const stats = useDeviceStats();
+  const stats = useDeviceStats(ctx);
   const tools = useBoardTools(ctx);
   const board = useBoard(ctx, { transfer, stats });
   ctx.board = { ...transfer, ...stats, ...tools, ...board };

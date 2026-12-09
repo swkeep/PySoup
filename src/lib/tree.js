@@ -20,7 +20,10 @@ export function fileIconKind(name) {
 export function sortNodes(nodes) {
   const unique = new Map();
   for (const node of nodes || []) {
-    const key = String(node.path || "").replace(/\\/g, "/").replace(/\/+$/, "") || "/";
+    const path = String(node.path || "").replace(/\\/g, "/").replace(/\/+$/, "") || "/";
+    // Device groups intentionally share the virtual path "/"; scoped tree
+    // keys keep each connected board visible as a distinct root.
+    const key = node.treeKey || path;
     if (!unique.has(key)) unique.set(key, node);
   }
   return [...unique.values()].sort(

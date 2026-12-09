@@ -41,10 +41,14 @@ def workbench(request):
     return request.app.state.workbench
 
 
-def refresh_language_for(state, *paths):
+def device_session(request):
+    return workbench(request).request_session(request)
+
+
+def refresh_language_for(session, *paths):
     """Re-index the board when a change touched Python source."""
     if any(str(path).lower().endswith(".py") for path in paths):
-        state.language.schedule(state.language.device_session(), force=True)
+        session.language.schedule(session.language.device_session(), force=True)
 
 
 # -- GET --------------------------------------------------------------------
@@ -55,7 +59,7 @@ def api_status(request, body):
 
 @json_endpoint
 def api_device_stats(request, body):
-    return workbench(request).device.stats()
+    return device_session(request).device.stats()
 
 
 @json_endpoint
@@ -69,14 +73,15 @@ def api_ports(request, body):
 @json_endpoint
 def api_files(request, body):
     path = query_param(request, "path", "/")
-    return {"path": path, "entries": workbench(request).device.files(path or "/")}
+    session = device_session(request)
+    return {"path": path, "device_id": session.id, "entries": session.device.files(path or "/")}
 
 
 async def api_board_backup(request):
-    state = workbench(request)
+    session = device_session(request)
     try:
         archive_path, work_dir, filename = await run_in_threadpool(
-            create_board_backup, state.device, state.transfers
+            create_board_backup, session.device, session.transfers
         )
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=400, headers=NO_STORE)
@@ -91,28 +96,37 @@ async def api_board_backup(request):
 
 @json_endpoint
 def api_file_read(request, body):
-    state = workbench(request)
+    session = device_session(request)
     path = query_param(request, "path")
     if query_param(request, "raw") == "1":
-        raw = state.device.read_bytes(path, fresh=query_param(request, "fresh") == "1")
+        raw = session.device.read_bytes(path, fresh=query_param(request, "fresh") == "1")
         return {"path": path, "base64": base64.b64encode(raw).decode("ascii")}
-    content, cached = state.device.read_file(path, fresh=query_param(request, "fresh") == "1")
+    content, cached = session.device.read_file(path, fresh=query_param(request, "fresh") == "1")
     return {"path": path, "content": content, "cached": cached}
 
 
 @json_endpoint
 def api_variables(request, body):
-    return {"vars": workbench(request).device.variables()}
+    return {"vars": device_session(request).device.variables()}
 
 
 @json_endpoint
 def api_tree(request, body):
-    return {"entries": workbench(request).device.tree()}
+    devices = []
+    for session in workbench(request).connected_sessions():
+        item = session.public()
+        try:
+            item["entries"] = session.device.tree()
+        except Exception as exc:
+            item["entries"] = []
+            item["error"] = str(exc)
+        devices.append(item)
+    return {"devices": devices, "active_device_id": workbench(request).active_device_id}
 
 
 @json_endpoint
 def api_transfer(request, body):
-    return workbench(request).transfers.snapshot()
+    return device_session(request).transfers.snapshot()
 
 
 # -- POST -------------------------------------------------------------------
@@ -120,40 +134,48 @@ def api_transfer(request, body):
 def api_interpreter(request, body):
     state = workbench(request)
     if body.get("transport") == "webrepl":
-        state.device.connect_webrepl(
-            body.get("host", ""),
-            body.get("password", ""),
+        session = state.connect(
+            "webrepl", body.get("host", ""), body.get("password", ""),
             body.get("webrepl_port", 8266),
         )
     else:
-        state.device.connect(body.get("port", ""), body.get("baud", BAUD))
+        session = state.connect(
+            "serial", body.get("port", ""), baud=body.get("baud", BAUD),
+        )
     try:
-        state.device.device_info = detect_device(state.device)
+        session.device.device_info = detect_device(session.device)
     except Exception as exc:
-        state.device.device_info = {"error": str(exc)}
-    state.language.schedule(state.language.device_session(), force=True)
+        session.device.device_info = {"error": str(exc)}
+    session.language.schedule(session.language.device_session(), force=True)
     return state.status()
 
 
 @json_endpoint
 def api_disconnect(request, body):
     state = workbench(request)
-    state.device.disconnect()
-    state.language.schedule(state.language.device_session(), force=True)
+    session = device_session(request)
+    return state.disconnect(session.id)
+
+
+@json_endpoint
+def api_select_device(request, body):
+    state = workbench(request)
+    state.select(str(body.get("device_id") or ""))
     return state.status()
 
 
 @json_endpoint
 def api_device_info(request, body):
-    state = workbench(request)
-    state.device.device_info = detect_device(state.device)
-    return state.device.device_info
+    session = device_session(request)
+    session.device.device_info = detect_device(session.device)
+    return session.device.device_info
 
 
 @json_endpoint
 def api_mip(request, body):
+    session = device_session(request)
     return mip(
-        workbench(request).device,
+        session.device,
         str(body.get("action") or "list"),
         str(body.get("package") or ""),
         str(body.get("target") or ""),
@@ -167,18 +189,18 @@ def api_mip_catalog(request, body):
 
 @json_endpoint
 def api_complete(request, body):
-    state = workbench(request)
+    session = device_session(request)
     expr = str(body.get("expr") or "").strip()
     if not COMPLETE_EXPR.match(expr):
         return {"completions": []}
-    if not state.device.connected:
+    if not session.device.connected:
         return {"completions": [], "source": "esp32"}
-    return {"completions": state.device.complete(expr), "source": "esp32"}
+    return {"completions": session.device.complete(expr), "source": "esp32"}
 
 
 @json_endpoint
 def api_language(request, body):
-    return workbench(request).language.request(body)
+    return device_session(request).language.request(body)
 
 
 @json_endpoint
@@ -188,22 +210,22 @@ def api_lint(request, body):
 
 @json_endpoint
 def api_run(request, body):
-    state = workbench(request)
+    session = device_session(request)
     try:
         timeout = int(body.get("timeout", 30))
     except (TypeError, ValueError):
         timeout = 30
     timeout = max(1, min(timeout, 300))
-    result = state.device.execute(body.get("code", ""), "exec", timeout)
-    result["vars"] = state.device.variables()
+    result = session.device.execute(body.get("code", ""), "exec", timeout)
+    result["vars"] = session.device.variables()
     return result
 
 
 @json_endpoint
 def api_shell(request, body):
-    state = workbench(request)
-    result = state.device.execute(body.get("code", ""), "eval", 20)
-    result["vars"] = state.device.variables()
+    session = device_session(request)
+    result = session.device.execute(body.get("code", ""), "eval", 20)
+    result["vars"] = session.device.variables()
     return result
 
 
@@ -242,7 +264,7 @@ def _run_shell_session(state, session, code):
 
 @json_endpoint
 def api_shell_start(request, body):
-    state = workbench(request)
+    state = device_session(request)
     code = str(body.get("code") or "")
     if not code.strip():
         return {"error": "Enter a MicroPython command."}, 400
@@ -271,7 +293,7 @@ def api_shell_start(request, body):
 
 @json_endpoint
 def api_shell_poll(request, body):
-    state = workbench(request)
+    state = device_session(request)
     session_id = str(body.get("session") or "")
     try:
         cursor = max(0, int(body.get("cursor", 0)))
@@ -297,7 +319,7 @@ def api_shell_poll(request, body):
 
 @json_endpoint
 def api_shell_input(request, body):
-    state = workbench(request)
+    state = device_session(request)
     session_id = str(body.get("session") or "")
     line = str(body.get("line") or "")
     with state.shell_lock:
@@ -310,13 +332,13 @@ def api_shell_input(request, body):
 
 @json_endpoint
 def api_stop(request, body):
-    workbench(request).device.interrupt()
+    device_session(request).device.interrupt()
     return {"stopped": True}
 
 
 @json_endpoint
 def api_restart(request, body):
-    workbench(request).device.restart()
+    device_session(request).device.restart()
     return {"restarted": True}
 
 
@@ -331,30 +353,30 @@ def api_compile_mpy(request, body):
 @json_endpoint
 def api_mkdir(request, body):
     path = body.get("path", "")
-    workbench(request).device.make_dir(path)
+    device_session(request).device.make_dir(path)
     return {"created": path}
 
 
 @json_endpoint
 def api_file_move(request, body):
-    state = workbench(request)
-    result = state.device.move(str(body.get("from") or ""), str(body.get("to") or ""))
-    refresh_language_for(state, result["from"], result["to"])
+    session = device_session(request)
+    result = session.device.move(str(body.get("from") or ""), str(body.get("to") or ""))
+    refresh_language_for(session, result["from"], result["to"])
     return result
 
 
 @json_endpoint
 def api_file_delete(request, body):
-    state = workbench(request)
+    session = device_session(request)
     path = str(body.get("path") or "")
-    result = state.device.delete(path)
-    refresh_language_for(state, path)
+    result = session.device.delete(path)
+    refresh_language_for(session, path)
     return result
 
 
 @json_endpoint
 def api_sd(request, body):
-    return workbench(request).device.sd_status()
+    return device_session(request).device.sd_status()
 
 
 def sd_options(body):
@@ -375,21 +397,21 @@ def sd_options(body):
 
 @json_endpoint
 def api_sd_mount(request, body):
-    return workbench(request).device.mount_sd(sd_options(body))
+    return device_session(request).device.mount_sd(sd_options(body))
 
 
 @json_endpoint
 def api_sd_unmount(request, body):
-    return workbench(request).device.unmount_sd()
+    return device_session(request).device.unmount_sd()
 
 
 # -- PUT --------------------------------------------------------------------
 @json_endpoint
 def api_file_write(request, body):
-    state = workbench(request)
+    session = device_session(request)
     path = query_param(request, "path", str(body.get("path", "")))
-    result = state.device.write_file(path, body.get("content", ""))
-    refresh_language_for(state, path)
+    result = session.device.write_file(path, body.get("content", ""))
+    refresh_language_for(session, path)
     return {"saved": path, **result}
 
 
@@ -418,6 +440,7 @@ ROUTES = [
     Route("/api/transfer", api_transfer),
     Route("/api/interpreter", api_interpreter, methods=["POST"]),
     Route("/api/disconnect", api_disconnect, methods=["POST"]),
+    Route("/api/device/select", api_select_device, methods=["POST"]),
     Route("/api/device-info", api_device_info, methods=["POST"]),
     Route("/api/mip", api_mip, methods=["POST"]),
     Route("/api/mip/catalog", api_mip_catalog, methods=["GET"]),

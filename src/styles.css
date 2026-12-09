@@ -126,6 +126,17 @@
     flex: none
   }
 
+  .device-switcher {
+    max-width: 190px;
+    min-width: 110px;
+    padding: 6px 8px;
+    border: 1px solid #343434;
+    border-radius: 4px;
+    background: #202020;
+    color: #e4e4e4;
+    font-size: 12px;
+  }
+
   .brand {
     display: flex;
     align-items: center;
@@ -1086,6 +1097,25 @@
 
   .tree__row:hover {
     background: var(--hover)
+  }
+
+  .tree__row--device {
+    height: 30px;
+    margin-top: 3px;
+    border-radius: 3px;
+    color: #e8e8e8;
+    font-weight: 600;
+  }
+
+  .tree__row--device .tree__file-icon { color: #79b8ff }
+
+  .tree__device-ip {
+    margin-left: auto;
+    padding: 2px 5px;
+    border: 1px solid #383838;
+    border-radius: 3px;
+    color: #a9b8c7;
+    font: 10px ui-monospace, monospace;
   }
 
   .tree__row--active-file {

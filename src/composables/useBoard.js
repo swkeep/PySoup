@@ -12,7 +12,7 @@
 // startup. Transfers, device stats, and the ESP32 tools dialog live in their
 // own composables; this module owns the board lifecycle.
 import sharedConfig from "../../shared/config.json";
-import { api, post } from "../lib/api.js";
+import { api, deviceHeaders, post, setActiveDeviceId } from "../lib/api.js";
 import { boardStatusLabel } from "../lib/board.js";
 import { useUiStore } from "../stores/ui.js";
 
@@ -61,9 +61,10 @@ export function useBoard(ctx, { transfer, stats }) {
       if (!code.trim()) return ctx.shell.shellWrite("note", "The selected code is empty.");
     }
     setRunning(true);
+    store.runningDeviceId = doc.deviceId || store.activeDeviceId;
     ctx.shell.shellWrite("note", `>>> Run ${selectionOnly ? "selection from " : ""}${doc.path || doc.label}`);
     try {
-      const result = await post("/api/run", { code, path: doc.path || "" });
+      const result = await post("/api/run", { code, path: doc.path || "" }, { headers: deviceHeaders(store.runningDeviceId) });
       ctx.shell.printResult(result);
       ctx.shell.renderVariables(result.vars, "This run did not create any variables.");
       ctx.shell.shellWrite("note", "Program finished on the ESP32.");
@@ -71,12 +72,14 @@ export function useBoard(ctx, { transfer, stats }) {
       ctx.shell.shellWrite("err", error.message);
     } finally {
       setRunning(false);
+      store.runningDeviceId = "";
     }
   }
 
   async function stopRun() {
     try {
-      await post("/api/stop");
+      const target = store.runningDeviceId || store.shellDeviceId || store.activeDeviceId;
+      await post("/api/stop", {}, { headers: deviceHeaders(target) });
       ctx.shell.shellWrite("note", "Interrupted the ESP32.");
       ctx.shell.renderVariables([], "Interrupt the board and evaluate something to see its variables.");
     } catch (error) {
@@ -118,6 +121,11 @@ export function useBoard(ctx, { transfer, stats }) {
     }
     renderLanguageStatus(info);
     store.webreplAvailable = info.webrepl !== false;
+    store.devices = info.devices || store.devices || [];
+    const selectedId = info.active_device_id || info.device?.id || "";
+    store.activeDeviceId = selectedId;
+    setActiveDeviceId(selectedId);
+    store.currentDir = selectedId ? (store.deviceCurrentDirs.get(selectedId) || "/") : "";
     store.devicePort = info.device?.port || "";
     store.deviceTransport = info.device?.transport || "";
     store.deviceConnected = !!info.device?.connected;
@@ -187,7 +195,7 @@ export function useBoard(ctx, { transfer, stats }) {
         ctx.shell.shellWrite("note", `The board already has an SD card mounted at ${store.SD_ROOT}; it remains under board control.`);
         return;
       }
-      if ([...store.docs.values()].some((doc) => doc.path?.startsWith(store.SD_ROOT + "/") && ctx.editor.isDirty(doc))) {
+      if ([...store.docs.values()].some((doc) => doc.deviceId === store.activeDeviceId && doc.path?.startsWith(store.SD_ROOT + "/") && ctx.editor.isDirty(doc))) {
         ctx.shell.shellWrite("err", "Save or close the changed SD card files before unmounting.");
         return;
       }
@@ -196,7 +204,7 @@ export function useBoard(ctx, { transfer, stats }) {
         await post("/api/sd/unmount");
         store.sdMounted = false;
         store.sdManaged = false;
-        store.treeChildren.delete(store.SD_ROOT);
+        store.treeChildren.delete(`${store.activeDeviceId}::${store.SD_ROOT}`);
         await ctx.tree.refreshTree({ reload: true });
         ctx.shell.shellWrite("note", "SD card unmounted.");
       } catch (error) {
@@ -204,7 +212,7 @@ export function useBoard(ctx, { transfer, stats }) {
       }
       return;
     }
-    transfer.showTransfer("Mounting SD card");
+    transfer.showTransfer("Mounting SD card", store.activeDeviceId);
     try {
       const result = await post("/api/sd/mount", store.sdPins);
       store.sdMounted = !!result.mounted;
@@ -287,23 +295,19 @@ export function useBoard(ctx, { transfer, stats }) {
     }
   }
 
-  function hasDirtyDocs() {
-    return [...store.docs.values()].some(ctx.editor.isDirty);
-  }
-
   async function chooseInterpreter(value) {
-    if (!value || store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0 || store.running || store.shellSessionId ||
-      (value === store.devicePort && store.deviceConnected)) return;
-    if (hasDirtyDocs() && !confirm("After the new board connects, close the current board's open tabs and discard unsaved edits?")) return;
+    if (!value || store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0) return;
+    const existing = store.devices.find((device) => device.transport === "serial" && device.port === value);
+    if (existing) return selectDevice(existing.id);
     ui.setReconnect(false);
     setConnectionBusy(true, `Connecting to ${value}…`);
     try {
       const info = await post("/api/interpreter", { port: value, baud: sharedConfig.serialBaud });
-      ctx.editor.closeAllDocs();
       applyStatus(info);
       rememberBoard({ transport: "serial", port: info.device.port });
       store.currentDir = "/";
-      await ctx.tree.refreshTree();
+      store.deviceCurrentDirs.set(store.activeDeviceId, "/");
+      await ctx.tree.refreshTree({ reload: true });
       ctx.shell.shellWrite("note", `Connected to ${info.device.port}. The Shell runs on the board over this serial port, board files are on the left, and Run sends this editor to the board.`);
     } catch (error) {
       ctx.shell.shellWrite("err", "Could not connect: " + error.message);
@@ -319,7 +323,7 @@ export function useBoard(ctx, { transfer, stats }) {
   }
 
   async function connectWebRepl(defaultHost = "", defaultPort = 8266) {
-    if (store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0 || store.running || store.shellSessionId) return;
+    if (store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0) return;
     store.connectionDialogOpen = true;
     let values;
     try {
@@ -338,7 +342,6 @@ export function useBoard(ctx, { transfer, stats }) {
     }
     if (!values) return;
     const host = values.host.trim();
-    if (hasDirtyDocs() && !confirm("After the new board connects, close the current board's open tabs and discard unsaved edits?")) return;
     ui.setReconnect(false);
     setConnectionBusy(true, `Connecting to ${host} over Wi-Fi…`);
     try {
@@ -348,11 +351,11 @@ export function useBoard(ctx, { transfer, stats }) {
         webrepl_port: values.webrepl_port,
         password: values.password,
       });
-      ctx.editor.closeAllDocs();
       applyStatus(info);
       rememberBoard({ transport: "webrepl", host, webrepl_port: values.webrepl_port });
       store.currentDir = "/";
-      await ctx.tree.refreshTree();
+      store.deviceCurrentDirs.set(store.activeDeviceId, "/");
+      await ctx.tree.refreshTree({ reload: true });
       ctx.shell.shellWrite("note", `Connected to ${info.device.port}. The Shell, board files, Run, and Stop now use WebREPL over Wi-Fi.`);
     } catch (error) {
       ctx.shell.shellWrite("err", "Could not connect over Wi-Fi: " + error.message);
@@ -372,6 +375,17 @@ export function useBoard(ctx, { transfer, stats }) {
     connectWebRepl(board?.transport === "webrepl" ? board.host : "", board?.webrepl_port || 8266);
   }
 
+  async function selectDevice(deviceId) {
+    if (!deviceId || deviceId === store.activeDeviceId) return;
+    try {
+      const info = await post("/api/device/select", { device_id: deviceId });
+      applyStatus(info);
+      store.currentDir = store.deviceCurrentDirs.get(deviceId) || "/";
+    } catch (error) {
+      ctx.shell.shellWrite("err", `Could not switch device: ${error.message}`);
+    }
+  }
+
   function reconnectRememberedBoard() {
     const board = rememberedBoard();
     ui.setReconnect(false);
@@ -384,7 +398,7 @@ export function useBoard(ctx, { transfer, stats }) {
 
   async function disconnectBoard() {
     if (!store.deviceConnected || store.connectionBusy || store.treeRefreshCount > 0) return;
-    if (store.running || store.shellSessionId) {
+    if ((store.running && store.runningDeviceId === store.activeDeviceId) || (store.shellSessionId && store.shellDeviceId === store.activeDeviceId)) {
       ctx.shell.shellWrite("note", "Stop the running program before disconnecting from the board.");
       return;
     }
@@ -393,7 +407,8 @@ export function useBoard(ctx, { transfer, stats }) {
     try {
       const info = await post("/api/disconnect");
       applyStatus(info);
-      await ctx.tree.refreshTree();
+      setActiveDeviceId(store.activeDeviceId);
+      await ctx.tree.refreshTree({ reload: true });
       ctx.shell.shellWrite("note", `Disconnected from ${previous}. Open tabs and unsaved edits were kept.`);
     } catch (error) {
       ctx.shell.shellWrite("err", `Could not disconnect cleanly: ${error.message}`);
@@ -425,7 +440,10 @@ export function useBoard(ctx, { transfer, stats }) {
     setRunning(false);
     ctx.shell.refreshSessionVars();
     statusTimer = setInterval(() => {
-      api("/api/status").then(renderLanguageStatus).catch(() => { });
+      api("/api/status").then((status) => {
+        renderLanguageStatus(status);
+        store.devices = status.devices || store.devices;
+      }).catch(() => { });
     }, 1500);
   }
 
@@ -442,6 +460,7 @@ export function useBoard(ctx, { transfer, stats }) {
     renderLanguageStatus,
     refreshPorts,
     chooseInterpreter,
+    selectDevice,
     connectWebRepl,
     offerWebRepl,
     disconnectBoard,

@@ -10,7 +10,7 @@
 
 // Board file operations. The tree structure is plain reactive data
 // (store.treeRoot / treeChildren); FileTreeNode.vue renders it.
-import { api, post, saveFile } from "../lib/api.js";
+import { api, deviceHeaders, post, saveFile } from "../lib/api.js";
 import { downloadBlob } from "../lib/download.js";
 import { formatSize, normalizePath } from "../lib/files.js";
 import { useUiStore } from "../stores/ui.js";
@@ -19,97 +19,106 @@ export function useFileTree(ctx) {
   const { store } = ctx;
   const ui = useUiStore();
 
+  function scopedKey(deviceId, path) {
+    return `${deviceId}::${path}`;
+  }
+
+  function withDevice(nodes, deviceId, sdRoot = "") {
+    return (nodes || []).map((node) => ({ ...node, deviceId, sdRoot, treeKey: scopedKey(deviceId, node.path) }));
+  }
+
   function markNewFolders(nodes) {
     for (const node of nodes || []) {
-      if (!node.directory) continue;
-      if (!store.treeChildren.has(node.path)) {
-        store.collapsedFolders.add(node.path);
+      if (!node.directory && !node.deviceGroup) continue;
+      const key = node.treeKey || node.path;
+      if (!store.treeChildren.has(key)) {
+        if (!node.deviceGroup) store.collapsedFolders.add(key);
         continue;
       }
-      markNewFolders(store.treeChildren.get(node.path));
+      markNewFolders(store.treeChildren.get(key));
     }
   }
 
   async function loadFolder(entry) {
-    store.treeLoading.add(entry.path);
+    const key = entry.treeKey || scopedKey(entry.deviceId || store.activeDeviceId, entry.path);
+    store.treeLoading.add(key);
     try {
-      const data = await api("/api/files?path=" + encodeURIComponent(entry.path));
-      store.treeChildren.set(entry.path, data.entries || []);
-      markNewFolders(store.treeChildren.get(entry.path));
+      const data = await api("/api/files?path=" + encodeURIComponent(entry.path), {
+        headers: deviceHeaders(entry.deviceId),
+      });
+      store.treeChildren.set(key, withDevice(data.entries, entry.deviceId));
+      markNewFolders(store.treeChildren.get(key));
     } catch (error) {
-      store.collapsedFolders.add(entry.path);
+      store.collapsedFolders.add(key);
       ctx.shell.shellWrite("err", `Could not load ${entry.path}: ${error.message}`);
     } finally {
-      store.treeLoading.delete(entry.path);
+      store.treeLoading.delete(key);
     }
   }
 
   function toggleFolder(entry) {
+    if (entry.deviceId && entry.deviceId !== store.activeDeviceId) ctx.board.selectDevice(entry.deviceId);
     store.currentDir = entry.path;
-    if (store.collapsedFolders.has(entry.path)) {
-      store.collapsedFolders.delete(entry.path);
-      if (!store.treeChildren.has(entry.path)) loadFolder(entry);
+    if (entry.deviceId) store.deviceCurrentDirs.set(entry.deviceId, entry.path);
+    const key = entry.treeKey || entry.path;
+    if (store.collapsedFolders.has(key)) {
+      store.collapsedFolders.delete(key);
+      if (!store.treeChildren.has(key) && !entry.deviceGroup) loadFolder(entry);
     } else {
-      store.collapsedFolders.add(entry.path);
+      store.collapsedFolders.add(key);
     }
   }
 
   async function refreshTree({ reload = false, refreshOpenDocs = false, announce = false } = {}) {
-    if (store.running || store.shellSessionId) {
-      ctx.shell.shellWrite("note", "Stop the running program before refreshing board files.");
-      return { ok: false, error: "program_running" };
-    }
     store.treeRefreshCount += 1;
-    let expandedPaths = [];
+    const expandedFolders = reload
+      ? [...store.treeChildren.keys()].filter((key) => !key.startsWith("@device:"))
+      : [];
     const folderErrors = [];
     try {
-      if (store.treeCacheMode !== store.devicePort) {
-        store.treeChildren.clear();
-        store.collapsedFolders.clear();
-        store.treeCacheMode = store.devicePort;
-      }
-      if (reload) expandedPaths = [...store.treeChildren.keys()];
-      // Refresh expanded folders alongside the root. Keep their old contents if
-      // one folder fails so a temporary read error does not collapse the tree.
-      const [data] = await Promise.all([
-        api("/api/files?path=%2F"),
-        Promise.all(expandedPaths.map(async (dir) => {
-          try {
-            const result = await api("/api/files?path=" + encodeURIComponent(dir));
-            store.treeChildren.set(dir, result.entries || []);
-          } catch (error) {
-            folderErrors.push(`${dir}: ${error.message}`);
-          }
-        })),
-      ]);
-      const reachableFolders = new Set();
-      const collectReachableFolders = (nodes) => {
-        for (const node of nodes || []) {
-          if (!node.directory || reachableFolders.has(node.path)) continue;
-          reachableFolders.add(node.path);
-          if (store.treeChildren.has(node.path)) collectReachableFolders(store.treeChildren.get(node.path));
+      const data = await api("/api/tree");
+      store.devices = data.devices || [];
+      store.treeRoot = store.devices.map((device) => {
+        const key = `@device:${device.id}`;
+        store.treeChildren.set(key, withDevice(device.entries, device.id, device.sd?.path));
+        return {
+          deviceGroup: true,
+          deviceId: device.id,
+          name: device.transport === "webrepl" ? `Wi-Fi · ${device.host || device.port}` : `USB · ${device.port}`,
+          path: "/",
+          treeKey: key,
+          directory: true,
+          transport: device.transport,
+          host: device.host,
+          port: device.port,
+        };
+      });
+      await Promise.all(expandedFolders.map(async (key) => {
+        const split = key.lastIndexOf("::");
+        if (split < 0) return;
+        const deviceId = key.slice(0, split);
+        const path = key.slice(split + 2);
+        try {
+          const result = await api("/api/files?path=" + encodeURIComponent(path), {
+            headers: deviceHeaders(deviceId),
+          });
+          store.treeChildren.set(key, withDevice(result.entries, deviceId));
+        } catch (error) {
+          folderErrors.push(`${path}: ${error.message}`);
         }
-      };
-      collectReachableFolders(data.entries || []);
-      for (const path of store.treeChildren.keys()) {
-        if (!reachableFolders.has(path)) store.treeChildren.delete(path);
-      }
-      for (const path of store.collapsedFolders) {
-        if (!reachableFolders.has(path)) store.collapsedFolders.delete(path);
-      }
-
-      store.treeRoot = data.entries || [];
+      }));
       markNewFolders(store.treeRoot);
 
       const docResult = refreshOpenDocs ? await refreshOpenDocuments() : null;
       if (!store.booted) {
         store.booted = true;
-        const rootMain = store.treeRoot.find((entry) => !entry.directory && entry.path === "/main.py");
-        if (rootMain) ctx.editor.openWorkspaceFile(rootMain.path);
+        const rootMain = store.treeRoot.flatMap((group) => store.treeChildren.get(group.treeKey) || [])
+          .find((entry) => !entry.directory && entry.path === "/main.py");
+        if (rootMain) ctx.editor.openWorkspaceFile(rootMain.path, rootMain.deviceId);
       }
       if (announce) {
         const updated = docResult?.updated || 0;
-        ctx.shell.shellWrite("note", `Board files refreshed. ${expandedPaths.length} expanded folder(s) checked; ${updated} open tab(s) updated.`);
+        ctx.shell.shellWrite("note", `Board files refreshed on ${store.devices.length} connected device(s); ${expandedFolders.length} expanded folder(s) checked; ${updated} open tab(s) updated.`);
         if (docResult?.kept) {
           ctx.shell.shellWrite("note", `${docResult.kept} tab(s) with unsaved edits were kept in the editor.`);
         }
@@ -123,10 +132,10 @@ export function useFileTree(ctx) {
       if (folderErrors.length) {
         ctx.shell.shellWrite("err", `Some expanded folders could not be refreshed; their last visible contents were kept (${folderErrors.join("; ")}).`);
       }
-      return { ok: true, folders: expandedPaths.length, documents: docResult };
+      return { ok: true, folders: expandedFolders.length, documents: docResult };
     } catch (error) {
-      if (!store.deviceConnected) store.treeRoot = [];
-      if (announce || store.deviceConnected) ctx.shell.shellWrite("err", `Could not refresh board files: ${error.message}`);
+      if (!store.devices.length) store.treeRoot = [];
+      if (announce || store.devices.length) ctx.shell.shellWrite("err", `Could not refresh board files: ${error.message}`);
       return { ok: false, error: error.message };
     } finally {
       store.treeRefreshCount = Math.max(0, store.treeRefreshCount - 1);
@@ -139,7 +148,9 @@ export function useFileTree(ctx) {
       try {
         const raw = !!doc.binary;
         const suffix = raw ? "&raw=1&fresh=1" : "&fresh=1";
-        const data = await api(`/api/file?path=${encodeURIComponent(doc.path)}${suffix}`);
+        const data = await api(`/api/file?path=${encodeURIComponent(doc.path)}${suffix}`, {
+          headers: deviceHeaders(doc.deviceId),
+        });
         return { doc, data, error: null };
       } catch (error) {
         return { doc, data: null, error };
@@ -174,6 +185,7 @@ export function useFileTree(ctx) {
   }
 
   function newFile() {
+    const deviceId = store.activeDeviceId;
     const folder = store.currentDir || "/";
     const suggested = folder === "/" ? "/main.py" : `${folder}/main.py`;
     ctx.dialogs.ask(
@@ -185,20 +197,24 @@ export function useFileTree(ctx) {
       let path = normalizePath(value);
       if (!path) return ctx.shell.shellWrite("err", "Enter a file name, for example main.py");
       if (!/\.[A-Za-z0-9]+$/.test(path)) path += ".py";
-      if (store.docs.has(path)) return ctx.editor.activate(path);
-      store.docs.set(path, { key: path, label: path.split("/").pop() || path, path, content: "", saved: null });
-      ctx.editor.activate(path);
+      if (!deviceId) return ctx.shell.shellWrite("note", "Connect an ESP32 before creating a board file.");
+      const key = `${deviceId}::${path}`;
+      if (store.docs.has(key)) return ctx.editor.activate(key);
+      store.docs.set(key, { key, deviceId, label: path.split("/").pop() || path, path, content: "", saved: null });
+      ctx.editor.activate(key);
     });
   }
 
   function newFolder() {
+    const deviceId = store.activeDeviceId;
+    const base = store.currentDir || "/";
     ctx.dialogs.ask("New folder", "Name of the folder to create here.", "").then(async (value) => {
       if (!value) return;
-      const base = store.currentDir || "/";
+      if (!deviceId) return ctx.shell.shellWrite("note", "Connect an ESP32 before creating a board folder.");
       const path = normalizePath(base + "/" + value.replace(/^\/+|\/+$/g, ""));
       if (!path) return ctx.shell.shellWrite("err", "Enter a folder name.");
       try {
-        await post("/api/mkdir", { path });
+        await post("/api/mkdir", { path }, { headers: deviceHeaders(deviceId) });
         await refreshTree();
       } catch (error) {
         ctx.shell.shellWrite("err", error.message);
@@ -208,39 +224,39 @@ export function useFileTree(ctx) {
 
   function rekey(doc, path) {
     store.docs.delete(doc.key);
-    doc.key = path;
+    doc.key = `${doc.deviceId}::${path}`;
     doc.path = path;
     doc.label = path.split("/").pop() || path;
-    store.docs.set(path, doc);
-    store.activeKey = path;
+    store.docs.set(doc.key, doc);
+    store.activeKey = doc.key;
     ui.status.file = doc.path;
   }
 
-  function docsUnder(path) {
+  function docsUnder(path, deviceId = store.activeDeviceId) {
     return [...store.docs.values()].filter(
-      (doc) => doc.path && (doc.path === path || doc.path.startsWith(path + "/"))
+      (doc) => doc.deviceId === deviceId && doc.path && (doc.path === path || doc.path.startsWith(path + "/"))
     );
   }
 
-  function remapDocs(from, to) {
+  function remapDocs(from, to, deviceId = store.activeDeviceId) {
     for (const doc of [...store.docs.values()]) {
-      if (!doc.path || (doc.path !== from && !doc.path.startsWith(from + "/"))) continue;
+      if (doc.deviceId !== deviceId || !doc.path || (doc.path !== from && !doc.path.startsWith(from + "/"))) continue;
       const oldKey = doc.key;
       const next = to + doc.path.slice(from.length);
       store.docs.delete(oldKey);
-      doc.key = next;
+      doc.key = `${deviceId}::${next}`;
       doc.path = next;
       doc.label = next.split("/").pop() || next;
-      store.docs.set(next, doc);
+      store.docs.set(doc.key, doc);
       if (store.activeKey === oldKey) {
-        store.activeKey = next;
+        store.activeKey = doc.key;
         ui.status.file = doc.path;
       }
     }
   }
 
-  function discardDocsUnder(path) {
-    for (const doc of docsUnder(path)) {
+  function discardDocsUnder(path, deviceId = store.activeDeviceId) {
+    for (const doc of docsUnder(path, deviceId)) {
       const wasActive = doc.key === store.activeKey;
       store.docs.delete(doc.key);
       if (wasActive) {
@@ -266,10 +282,10 @@ export function useFileTree(ctx) {
     const target = normalizePath(value);
     if (!target) return ctx.shell.shellWrite("err", "Enter a valid board path, for example /sd/data.txt");
     if (target === entry.path) return;
-    ctx.board.showTransfer("Moving on the ESP32");
+    ctx.board.showTransfer("Moving on the ESP32", entry.deviceId);
     try {
-      const result = await post("/api/move", { from: entry.path, to: target });
-      remapDocs(entry.path, target);
+      const result = await post("/api/move", { from: entry.path, to: target }, { headers: deviceHeaders(entry.deviceId) });
+      remapDocs(entry.path, target, entry.deviceId);
       await refreshTree({ reload: true });
       ctx.shell.shellWrite("note", `Moved ${entry.path} → ${target} (${result.method === "copied"
         ? "copied across storage" : "renamed"}).`);
@@ -281,14 +297,14 @@ export function useFileTree(ctx) {
   }
 
   async function deleteEntry(entry) {
-    const dirty = docsUnder(entry.path).some(ctx.editor.isDirty);
+    const dirty = docsUnder(entry.path, entry.deviceId).some(ctx.editor.isDirty);
     const what = entry.directory ? "folder and everything inside it" : "file";
     if (!confirm(`Delete the ${what} ${entry.path}?${dirty
       ? "\n\nOpen files inside it have unsaved changes and will be closed." : ""}`)) return;
-    ctx.board.showTransfer("Deleting on the ESP32");
+    ctx.board.showTransfer("Deleting on the ESP32", entry.deviceId);
     try {
-      await post("/api/delete", { path: entry.path });
-      discardDocsUnder(entry.path);
+      await post("/api/delete", { path: entry.path }, { headers: deviceHeaders(entry.deviceId) });
+      discardDocsUnder(entry.path, entry.deviceId);
       await refreshTree({ reload: true });
       ctx.shell.shellWrite("note", `Deleted ${entry.path}.`);
     } catch (error) {
@@ -316,9 +332,9 @@ export function useFileTree(ctx) {
       if (!path) return;
       rekey(doc, path);
     }
-    ctx.board.showTransfer("Saving changes to ESP32");
+    ctx.board.showTransfer("Saving changes to ESP32", doc.deviceId);
     try {
-      const result = await saveFile(doc.path, doc.content);
+      const result = await saveFile(doc.path, doc.content, doc.deviceId);
       doc.saved = doc.content;
       const written = Number(result?.written ?? 0);
       const writeMode = result?.mode || "";
@@ -346,9 +362,9 @@ export function useFileTree(ctx) {
   async function downloadBoardBackup() {
     if (!store.deviceConnected || store.boardBackupRunning) return;
     store.boardBackupRunning = true;
-    ctx.board.showTransfer("Backing up board files");
+    ctx.board.showTransfer("Backing up board files", store.activeDeviceId);
     try {
-      const response = await fetch("/api/backup.zip");
+      const response = await fetch("/api/backup.zip", { headers: deviceHeaders(store.activeDeviceId) });
       if (!response.ok) {
         let message = `HTTP ${response.status}`;
         try {
@@ -382,7 +398,8 @@ export function useFileTree(ctx) {
     if (!store.deviceConnected) return ctx.shell.shellWrite("note", "Connect an ESP32 before changing /boot.py.");
 
     const bootPath = "/boot.py";
-    const doc = store.docs.get(bootPath);
+    const deviceId = store.activeDeviceId;
+    const doc = store.docs.get(`${deviceId}::${bootPath}`);
     const hasUnsavedBoot = !!doc && ctx.editor.isDirty(doc);
 
     let source;
@@ -390,8 +407,10 @@ export function useFileTree(ctx) {
       if (hasUnsavedBoot) {
         source = doc.content;
       } else {
-        ctx.board.showTransfer("Reading /boot.py from ESP32");
-        source = (await api(`/api/file?path=${encodeURIComponent(bootPath)}&fresh=1`)).content;
+        ctx.board.showTransfer("Reading /boot.py from ESP32", deviceId);
+        source = (await api(`/api/file?path=${encodeURIComponent(bootPath)}&fresh=1`, {
+          headers: deviceHeaders(deviceId),
+        })).content;
         ctx.board.hideTransfer(0);
       }
 
@@ -420,8 +439,8 @@ export function useFileTree(ctx) {
       ].join(newline);
       const updated = bom + block + existing;
 
-      ctx.board.showTransfer("Saving /boot.py to ESP32");
-      const result = await saveFile(bootPath, updated);
+      ctx.board.showTransfer("Saving /boot.py to ESP32", deviceId);
+      const result = await saveFile(bootPath, updated, deviceId);
       if (doc) ctx.editor.replaceSavedDocument(doc, updated);
       await refreshTree({ reload: true });
       ctx.shell.shellWrite("note", `Added WebREPL startup to /boot.py and saved it (${formatSize(result.written || 0)} written).`);

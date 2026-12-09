@@ -34,10 +34,11 @@ const OUTPUT_CLASSES = {
 };
 
 const targetText = computed(() => {
-  if (!store.deviceConnected) return 'no board';
-  return boardAddress(store.devicePort, store.deviceTransport) || 'connected';
+  const device = store.devices.find((item) => item.id === (store.shellSessionId ? store.shellDeviceId : store.activeDeviceId));
+  if (!device) return 'no board';
+  return device.transport === 'webrepl' ? (device.host || device.port) : (boardAddress(device.port, device.transport) || 'connected');
 });
-const targetTitle = computed(() => store.deviceConnected
+const targetTitle = computed(() => store.devices.length
   ? `Shell commands run on the ESP32 at ${targetText.value}`
   : 'Connect an ESP32 to run Shell commands');
 const placeholder = computed(() => ui.shellInteractive

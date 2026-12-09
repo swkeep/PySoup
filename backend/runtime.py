@@ -1,11 +1,10 @@
 #                _
 #               | |
 #   _____      _| | _____  ___ _ __
-#  / __\ \ /\ / / |/ / _ \/ _ \ '_ \
-#  \__ \\ V  V /|   <  __/  __/ |_) |
-#  |___/ \_/\_/ |_|\_\___|\___| .__/
+#  / __\ \ /\ / / |/ / _ \/ _ \\ '_ \
+#  / __ \ V  V /|   <  __/  __/ |_) |
+#  \___/ \_/\_/ |_|\_\___|_| .__/
 #                             | |
-#                             |_|
 # https://github.com/swkeep
 
 """Application state shared by the request handlers."""
@@ -19,34 +18,149 @@ from .language import LanguageService
 from .transfers import TransferTracker
 
 
-class Workbench:
-    """One backend process: a device session, transfer tracker and indexer."""
+class DeviceSession:
+    """One independent connection and its board-scoped services."""
 
-    def __init__(self, device=None, transfers=None):
-        if device is None:
-            transfers = transfers or TransferTracker()
-            device = Device(transfers)
-        self.device = device
-        self.transfers = transfers or device.transfers
-        self.language = LanguageService(device)
-        self.session = SERVER_SESSION
+    def __init__(self, device_id, transport, device=None, transfers=None):
+        self.id = device_id
+        self.transport = transport
+        self.device = device or Device(transfers or TransferTracker())
+        self.transfers = self.device.transfers
+        self.language = LanguageService(self.device)
         self.shell_lock = threading.RLock()
         self.shell_session = None
+        self.host = ""
+
+    def public(self):
+        return {
+            "id": self.id,
+            "connected": self.device.connected,
+            "port": self.device.port_name,
+            "transport": self.transport,
+            "host": self.host,
+            "device_info": self.device.device_info,
+            "sd": self.device.sd_status(),
+            "language_cache": self.language.status(),
+        }
+
+
+class Workbench:
+    """One workbench with multiple independently connected board sessions."""
+
+    def __init__(self, device=None, transfers=None):
+        self._lock = threading.RLock()
+        self.sessions = {}
+        self.active_device_id = ""
+        self._empty_device = device or Device(transfers or TransferTracker())
+        self.session = SERVER_SESSION
+
+        # Preserve dependency-injected connected devices used by embedders.
+        if device and device.connected:
+            transport = getattr(device, "transport", "serial") or "serial"
+            device_id = self.device_id(transport, device.port_name)
+            self.sessions[device_id] = DeviceSession(device_id, transport, device=device)
+            self.active_device_id = device_id
+
+    @staticmethod
+    def device_id(transport, address, port=8266):
+        if transport == "webrepl":
+            return "webrepl:%s:%s" % (str(address).strip().strip("[]").lower(), int(port))
+        return "serial:%s" % str(address).strip()
+
+    @property
+    def device(self):
+        session = self.get_session(self.active_device_id, required=False)
+        return session.device if session else self._empty_device
+
+    @property
+    def transfers(self):
+        session = self.get_session(self.active_device_id, required=False)
+        return session.transfers if session else self._empty_device.transfers
+
+    @property
+    def language(self):
+        session = self.get_session(self.active_device_id, required=False)
+        return session.language if session else LanguageService(self._empty_device)
+
+    def get_session(self, device_id=None, required=True):
+        with self._lock:
+            selected = self.active_device_id if device_id in (None, "") else str(device_id)
+            session = self.sessions.get(selected)
+        if session is None and required:
+            raise RuntimeError("Select a connected ESP32 first.")
+        if session is not None and not session.device.connected and required:
+            raise RuntimeError("The selected ESP32 is disconnected. Reconnect it before using the board.")
+        return session
+
+    def request_session(self, request, required=True):
+        return self.get_session(request.headers.get("x-device-id", ""), required=required)
+
+    def connected_sessions(self):
+        with self._lock:
+            return [session for session in self.sessions.values() if session.device.connected]
+
+    def connect(self, transport, address, password="", port=8266, baud=115200):
+        device_id = self.device_id(transport, address, port)
+        with self._lock:
+            existing = self.sessions.get(device_id)
+            if existing and existing.device.connected:
+                self.active_device_id = device_id
+                return existing
+
+        session = DeviceSession(device_id, transport)
+        try:
+            if transport == "webrepl":
+                session.device.connect_webrepl(address, password, port)
+                session.host = str(address).strip().strip("[]")
+            else:
+                session.device.connect(address, baud)
+        except Exception:
+            session.device.disconnect()
+            raise
+
+        with self._lock:
+            self.sessions[device_id] = session
+            self.active_device_id = device_id
+        return session
+
+    def select(self, device_id):
+        session = self.get_session(device_id)
+        with self._lock:
+            self.active_device_id = session.id
+        return session
+
+    def disconnect(self, device_id=None):
+        session = self.get_session(device_id)
+        with self._lock:
+            self.sessions.pop(session.id, None)
+            session.device.disconnect()
+            if self.active_device_id == session.id:
+                connected = [item for item in self.sessions.values() if item.device.connected]
+                self.active_device_id = connected[-1].id if connected else ""
+        return self.status()
 
     def status(self):
-        """Connection and board language-index state for the UI."""
+        with self._lock:
+            devices = [session.public() for session in self.sessions.values() if session.device.connected]
+            active_id = self.active_device_id
+            active = self.sessions.get(active_id)
+        if active and not active.device.connected:
+            active = None
         return {
             "build": BUILD,
+            "active_device_id": active.id if active else "",
+            "devices": devices,
             "device": {
-                "connected": self.device.connected,
-                "port": self.device.port_name,
-                "transport": getattr(self.device, "transport", ""),
+                "id": active.id if active else "",
+                "connected": bool(active),
+                "port": active.device.port_name if active else "",
+                "transport": active.transport if active else "",
             },
-            "device_info": getattr(self.device, "device_info", None),
-            "sd": self.device.sd_status(),
+            "device_info": active.device.device_info if active else None,
+            "sd": active.device.sd_status() if active else None,
             "pyserial": serial_available,
             "webrepl": websocket_available,
-            "language_service": "jedi" if self.language.available else None,
-            "language_cache": self.language.status(),
+            "language_service": "jedi" if active and active.language.available else None,
+            "language_cache": active.language.status() if active else None,
             "session": SERVER_SESSION,
         }

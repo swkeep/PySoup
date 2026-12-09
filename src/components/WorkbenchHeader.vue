@@ -11,7 +11,7 @@
 -->
 
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useWorkbenchStore } from '../stores/workbench.js';
 import { useUiStore } from '../stores/ui.js';
 import { injectWorkbench } from '../composables/context.js';
@@ -23,12 +23,14 @@ import MenuBar from './MenuBar.vue';
 const store = useWorkbenchStore();
 const ui = useUiStore();
 const ctx = injectWorkbench();
+const serialToConnect = ref('');
 
 const activeDoc = computed(() => store.docs.get(store.activeKey) || null);
 const compileVisible = computed(() => !!activeDoc.value
   && !activeDoc.value.binary
   && fileExtension(activeDoc.value.label) === 'py');
-const programActive = computed(() => store.running || !!store.shellSessionId);
+const programActive = computed(() => (store.running && store.runningDeviceId === store.activeDeviceId)
+  || (!!store.shellSessionId && store.shellDeviceId === store.activeDeviceId));
 const switching = computed(() => store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0);
 const runState = computed(() => (store.running ? 'Running…' : 'Ready'));
 
@@ -61,7 +63,13 @@ const disconnectTitle = computed(() => (programActive.value
   : 'Disconnect from the ESP32'));
 
 function choosePort(event) {
-  ctx.board.chooseInterpreter(event.target.value);
+  const port = event.target.value;
+  serialToConnect.value = '';
+  ctx.board.chooseInterpreter(port);
+}
+
+function switchDevice(event) {
+  ctx.board.selectDevice(event.target.value);
 }
 </script>
 
@@ -73,6 +81,19 @@ function choosePort(event) {
 
     <div class="header__group header__right">
       <div class="header__device">
+        <select
+          v-if="store.devices.length"
+          id="active-device"
+          class="device-switcher"
+          :value="store.activeDeviceId"
+          aria-label="Active ESP32 device"
+          title="Switch the active ESP32; other connections stay available"
+          @change="switchDevice"
+        >
+          <option v-for="device in store.devices" :key="device.id" :value="device.id">
+            {{ device.transport === 'webrepl' ? `Wi-Fi · ${device.host || device.port}` : `USB · ${device.port}` }}
+          </option>
+        </select>
         <div class="port-select port-select--interpreter" title="Choose an ESP32 USB serial port">
           <span
             class="header__board-status"
@@ -80,7 +101,7 @@ function choosePort(event) {
             :class="{ 'header__board-status--connected': store.deviceConnected }"
             :title="boardDotTitle"
           ></span>
-          <select id="interpreter" :value="store.devicePort" :disabled="switching || programActive" @change="choosePort">
+          <select id="interpreter" v-model="serialToConnect" :disabled="switching" @change="choosePort">
             <option value="" disabled>{{ portPlaceholder }}</option>
             <option v-for="option in portOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
           </select>
@@ -105,7 +126,7 @@ function choosePort(event) {
           type="button"
           :title="webreplTitle"
           aria-label="Connect over Wi-Fi"
-          :disabled="switching || programActive || !store.webreplAvailable"
+          :disabled="switching || !store.webreplAvailable"
           @click="ctx.board.offerWebRepl"
         >
           <i class="pi pi-wifi" aria-hidden="true"></i>

@@ -32,7 +32,7 @@ import { createPythonCompletions } from "../editor/completions.js";
 import { infoNode } from "../editor/docs.js";
 import { pythonLintSource } from "../editor/lint.js";
 import { insideStringOrComment, wordAt } from "../editor/text.js";
-import { api, post } from "../lib/api.js";
+import { api, deviceHeaders, post } from "../lib/api.js";
 import { downloadBlob } from "../lib/download.js";
 import { formatSize, fileExtension, isBinaryFile } from "../lib/files.js";
 import { useUiStore } from "../stores/ui.js";
@@ -100,7 +100,7 @@ export function useEditor(ctx) {
 
   async function jumpToLocation(location) {
     if (location.key && store.docs.has(location.key)) {
-      activate(location.key);
+      await activate(location.key);
     } else if (location.path) {
       await openWorkspaceFile(location.path);
     }
@@ -130,7 +130,7 @@ export function useEditor(ctx) {
       code: store.view.state.doc.toString(),
       line: line.number,
       column: position - line.from,
-    }).then((result) => {
+    }, { headers: deviceHeaders(doc?.deviceId || store.activeDeviceId) }).then((result) => {
       store.jediLastError = "";
       return result;
     }).catch((error) => {
@@ -146,7 +146,9 @@ export function useEditor(ctx) {
     const syntheticBuffer = result.path === "__editor_buffer__.py";
     const active = store.docs.get(store.activeKey);
     return {
-      key: syntheticBuffer ? store.activeKey : store.docs.has(result.path) ? result.path : null,
+      key: syntheticBuffer ? store.activeKey : [...store.docs.values()].find(
+        (doc) => doc.deviceId === store.activeDeviceId && doc.path === result.path
+      )?.key || null,
       path: syntheticBuffer ? active?.path || active?.label || result.path : result.path,
       line: result.line,
       column: result.column || 0,
@@ -337,9 +339,12 @@ export function useEditor(ctx) {
     updateCursor(store.view.state);
   }
 
-  function activate(key) {
+  async function activate(key) {
     const doc = store.docs.get(key);
     if (!doc) return;
+    if (doc.deviceId && doc.deviceId !== store.activeDeviceId) {
+      await ctx.board.selectDevice(doc.deviceId);
+    }
     store.activeKey = key;
     if (doc.binary) {
       if (store.view) {
@@ -391,25 +396,31 @@ export function useEditor(ctx) {
     }
   }
 
-  async function openWorkspaceFile(path) {
-    const existing = store.docs.get(path);
-    if (existing) return activate(path);
-    ctx.board.showTransfer("Opening from ESP32");
+  async function openWorkspaceFile(path, deviceId = store.activeDeviceId) {
+    if (!deviceId) return ctx.shell.shellWrite("note", "Connect an ESP32 before opening its files.");
+    if (deviceId !== store.activeDeviceId) await ctx.board.selectDevice(deviceId);
+    const key = `${deviceId}::${path}`;
+    const existing = store.docs.get(key);
+    if (existing) return activate(key);
+      ctx.board.showTransfer("Opening from ESP32", deviceId);
     let cached = false;
     try {
       const binary = isBinaryFile(path);
-      const data = await api(`/api/file?path=${encodeURIComponent(path)}${binary ? "&raw=1" : ""}`);
+      const data = await api(`/api/file?path=${encodeURIComponent(path)}${binary ? "&raw=1" : ""}`, {
+        headers: deviceHeaders(deviceId),
+      });
       cached = !!data.cached;
       const doc = {
-        key: path,
+        key,
+        deviceId,
         label: path.split("/").pop() || path,
         path,
         content: binary ? "" : data.content,
         saved: binary ? "" : data.content,
         binary: binary ? Uint8Array.from(atob(data.base64), (character) => character.charCodeAt(0)) : null,
       };
-      store.docs.set(path, doc);
-      activate(path);
+      store.docs.set(key, doc);
+      await activate(key);
     } catch (error) {
       ctx.shell.shellWrite("err", error.message);
     } finally {
@@ -426,7 +437,7 @@ export function useEditor(ctx) {
     if (!doc || fileExtension(doc.label) !== "py") return;
     ui.compileBusy = true;
     try {
-      const result = await post("/api/compile-mpy", { code: doc.content, filename: doc.label });
+      const result = await post("/api/compile-mpy", { code: doc.content, filename: doc.label }, { headers: deviceHeaders(doc.deviceId) });
       const bytes = Uint8Array.from(atob(result.base64), (character) => character.charCodeAt(0));
       downloadBlob(new Blob([bytes], { type: "application/octet-stream" }), result.filename);
       ctx.shell.shellWrite("note", `Compiled ${doc.label} to ${result.filename} (${formatSize(bytes.length)}).`);

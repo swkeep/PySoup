@@ -25,12 +25,10 @@ const ctx = injectWorkbench();
 
 const menu = ref(null);
 const rootEntries = computed(() => sortNodes(store.treeRoot));
-const programActive = computed(() => store.running || !!store.shellSessionId);
-const refreshDisabled = computed(() => !store.deviceConnected || store.treeRefreshCount > 0 || programActive.value);
+const refreshDisabled = computed(() => !store.devices.length || store.treeRefreshCount > 0);
 const refreshTitle = computed(() => {
-  if (!store.deviceConnected) return 'Connect an ESP32 to refresh board files';
+  if (!store.devices.length) return 'Connect an ESP32 to refresh board files';
   if (store.treeRefreshCount > 0) return 'Refreshing board files and open tabs...';
-  if (programActive.value) return 'Stop the running program before refreshing board files';
   return 'Refresh board files and open tabs';
 });
 const sdTitle = computed(() => {
@@ -45,11 +43,13 @@ function openMenu(payload) {
   menu.value = payload;
 }
 
-function select(action) {
+async function select(action) {
   const entry = menu.value?.entry || null;
   menu.value = null;
+  if (entry?.deviceGroup) return;
+  if (entry?.deviceId && entry.deviceId !== store.activeDeviceId) await ctx.board.selectDevice(entry.deviceId);
   if (action === 'open' && entry) {
-    ctx.editor.openWorkspaceFile(entry.path);
+    ctx.editor.openWorkspaceFile(entry.path, entry.deviceId);
   } else if (action === 'new-file' || action === 'new-folder') {
     if (entry) {
       store.currentDir = entry.directory
@@ -148,7 +148,7 @@ function refresh() {
           <ul v-if="rootEntries.length" class="tree__list">
             <FileTreeNode
               v-for="entry in rootEntries"
-              :key="entry.path"
+              :key="entry.treeKey || entry.path"
               :entry="entry"
               :depth="0"
               @menu="openMenu"
@@ -164,7 +164,7 @@ function refresh() {
     </div>
 
     <TreeContextMenu
-      v-if="menu"
+      v-if="menu && !menu.entry?.deviceGroup"
       :x="menu.x"
       :y="menu.y"
       :entry="menu.entry"

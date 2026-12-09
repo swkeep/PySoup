@@ -10,11 +10,12 @@
 
 // Live ESP32 device statistics for the inspector panel. Polling only runs while
 // the panel is open and no file transfer is using the REPL.
-import { api } from "../lib/api.js";
+import { api, deviceHeaders } from "../lib/api.js";
 import { formatSize } from "../lib/files.js";
 import { useUiStore } from "../stores/ui.js";
 
-export function useDeviceStats() {
+export function useDeviceStats(ctx) {
+  const { store } = ctx;
   const ui = useUiStore();
   let statsTimer = 0;
   let polling = false;
@@ -36,9 +37,11 @@ export function useDeviceStats() {
     if (polling || !ui.stats.open) return;
     if (ui.transfer.visible) return;
     polling = true;
+    const deviceId = store.activeDeviceId;
     ui.stats.note = "Reading live stats…";
     try {
-      const stats = await api("/api/device-stats");
+      const stats = await api("/api/device-stats", { headers: deviceHeaders(deviceId) });
+      if (deviceId !== store.activeDeviceId) return;
       ui.stats.serial = `${stats.port} · ${stats.baud} baud`;
       ui.stats.heapFree = showStatBytes(stats.heap_free);
       ui.stats.heapAlloc = showStatBytes(stats.heap_alloc);

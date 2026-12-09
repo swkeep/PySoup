@@ -11,7 +11,7 @@
 // ESP32 tools dialog: MicroPython package catalog, /lib listing, board
 // detection, and custom package shortcuts. Board connection state lives in
 // useBoard; these actions only run while a board is connected.
-import { api, post } from "../lib/api.js";
+import { api, deviceHeaders, post } from "../lib/api.js";
 import { useUiStore } from "../stores/ui.js";
 
 const MIP_CUSTOM_PACKAGES_KEY = "workbench.mipCustomPackages";
@@ -63,10 +63,11 @@ export function useBoardTools(ctx) {
     if (!requireBoard()) return null;
     if (store.devToolBusy) return null;
     store.devToolBusy = true;
+    const deviceId = store.activeDeviceId;
     ui.setDevToolStatus(message, "working");
     ui.devtools.log = "";
     try {
-      const result = await task();
+      const result = await task(deviceId);
       if (success) success(result);
       return result;
     } catch (error) {
@@ -78,7 +79,7 @@ export function useBoardTools(ctx) {
   }
 
   function loadMipList() {
-    return withDevTool("Listing files in /lib…", () => post("/api/mip", { action: "list" }), (result) => {
+    return withDevTool("Listing files in /lib…", (deviceId) => post("/api/mip", { action: "list" }, { headers: deviceHeaders(deviceId) }), (result) => {
       store.mipListLoaded = true;
       store.mipPackages = result.packages || [];
       ui.setDevToolStatus(`${store.mipPackages.length} file(s) found in /lib.`, "success");
@@ -86,7 +87,7 @@ export function useBoardTools(ctx) {
   }
 
   function detectBoard() {
-    return withDevTool("Detecting board and firmware…", () => post("/api/device-info", {}), (result) => {
+    return withDevTool("Detecting board and firmware…", (deviceId) => post("/api/device-info", {}, { headers: deviceHeaders(deviceId) }), (result) => {
       store.detectedDeviceInfo = result;
       ui.setDevToolStatus(`${result.framework || "Framework"} detected${result.machine ? ` · ${result.machine}` : ""}.`, "success");
     });
@@ -120,11 +121,12 @@ export function useBoardTools(ctx) {
       ui.setDevToolStatus("Enter a package name or supported URL.", "error");
       return null;
     }
-    return withDevTool(`Installing ${name}…`, async () => {
-      const result = await post("/api/mip", { action: "install", package: name, target });
+    return withDevTool(`Installing ${name}…`, async (deviceId) => {
+      const options = { headers: deviceHeaders(deviceId) };
+      const result = await post("/api/mip", { action: "install", package: name, target }, options);
       if (result.output) ui.devtools.log = result.output;
       store.mipListLoaded = false;
-      const list = await post("/api/mip", { action: "list" });
+      const list = await post("/api/mip", { action: "list" }, options);
       store.mipListLoaded = true;
       store.mipPackages = list.packages || [];
       ui.setDevToolStatus(`${result.package || name} installed; /lib was refreshed.`, "success");

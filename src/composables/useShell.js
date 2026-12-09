@@ -10,7 +10,7 @@
 
 // ESP32 shell sessions and the Variables inspector data. Output and variables
 // live in the UI store; ShellPanel.vue and VariablesPanel.vue render them.
-import { api, post } from "../lib/api.js";
+import { api, deviceHeaders, post } from "../lib/api.js";
 import { useUiStore } from "../stores/ui.js";
 
 export function useShell(ctx) {
@@ -59,7 +59,7 @@ export function useShell(ctx) {
   async function pollShellSession(sessionId) {
     if (sessionId !== store.shellSessionId) return;
     try {
-      const poll = await post("/api/shell/poll", { session: sessionId, cursor: store.shellSessionCursor });
+      const poll = await post("/api/shell/poll", { session: sessionId, cursor: store.shellSessionCursor }, { headers: deviceHeaders(store.shellDeviceId) });
       if (poll.truncated) {
         shellWrite("note", "[earlier output trimmed while the program was producing output]");
       }
@@ -67,6 +67,7 @@ export function useShell(ctx) {
       store.shellSessionCursor = poll.cursor || store.shellSessionCursor;
       if (poll.done) {
         store.shellSessionId = "";
+        store.shellDeviceId = "";
         setShellInteractive(false);
         const result = poll.result || {};
         if (result.stderr) shellWrite("err", result.stderr.trimEnd());
@@ -77,6 +78,7 @@ export function useShell(ctx) {
       sessionTimer = setTimeout(() => pollShellSession(sessionId), 150);
     } catch (error) {
       store.shellSessionId = "";
+      store.shellDeviceId = "";
       setShellInteractive(false);
       shellWrite("err", `Shell session ended: ${error.message}`);
     }
@@ -88,7 +90,7 @@ export function useShell(ctx) {
     if (!match || !/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(match[1])) return null;
 
     try {
-      const result = await post("/api/complete", { expr: match[1] });
+      const result = await post("/api/complete", { expr: match[1] }, { headers: deviceHeaders(store.shellSessionId ? store.shellDeviceId : store.activeDeviceId) });
       const prefix = match[2] || "";
       const names = (result.completions || [])
         .map((item) => item.name)
@@ -109,7 +111,7 @@ export function useShell(ctx) {
   }
 
   function sendInput(line) {
-    post("/api/shell/input", { session: store.shellSessionId, line })
+    post("/api/shell/input", { session: store.shellSessionId, line }, { headers: deviceHeaders(store.shellDeviceId) })
       .then(() => {
         shellWrite("note", "[input sent to running program]");
       })
@@ -126,14 +128,18 @@ export function useShell(ctx) {
     store.historyIndex = store.shellHistory.length;
     shellCommand(code);
     store.shellStarting = true;
-    post("/api/shell/start", { code })
+    store.shellDeviceId = store.activeDeviceId;
+    post("/api/shell/start", { code }, { headers: deviceHeaders(store.shellDeviceId) })
       .then((started) => {
         store.shellSessionId = started.session;
         store.shellSessionCursor = 0;
         setShellInteractive(true);
         pollShellSession(store.shellSessionId);
       })
-      .catch((error) => shellWrite("err", error.message))
+      .catch((error) => {
+        store.shellDeviceId = "";
+        shellWrite("err", error.message);
+      })
       .finally(() => {
         store.shellStarting = false;
       });
@@ -148,7 +154,7 @@ export function useShell(ctx) {
 
   function refreshSessionVars() {
     if (sessionVarsFetch) return sessionVarsFetch;
-    sessionVarsFetch = api("/api/variables")
+    sessionVarsFetch = api("/api/variables", { headers: deviceHeaders(store.shellSessionId ? store.shellDeviceId : store.activeDeviceId) })
       .then((data) => noteSessionVars(data.vars))
       .catch(() => {})
       .finally(() => {
@@ -165,7 +171,7 @@ export function useShell(ctx) {
 
   async function refreshVariables() {
     try {
-      const data = await api("/api/variables");
+      const data = await api("/api/variables", { headers: deviceHeaders(store.shellSessionId ? store.shellDeviceId : store.activeDeviceId) });
       renderVariables(data.vars);
     } catch (error) {
       shellWrite("err", error.message);
