@@ -42,6 +42,10 @@ const indent = computed(() => ({ paddingLeft: `${5 + props.depth * 14}px` }));
 const actionsIndent = computed(() => ({ paddingLeft: `${23 + props.depth * 14}px` }));
 const device = computed(() => store.devices.find((item) => item.id === props.entry.deviceId) || null);
 const deviceSd = computed(() => !!device.value?.sd?.mounted);
+const deviceLabel = computed(() => (props.entry.transport === 'webrepl' ? 'Wi-Fi' : 'USB'));
+const deviceAddress = computed(() => (props.entry.transport === 'webrepl'
+  ? props.entry.host || props.entry.port || ''
+  : props.entry.port || ''));
 
 // Each board gets its own section accent, drawn from the IDE palette.
 const DEVICE_ACCENTS = ['#6f9cf5', '#4cd964', '#e7b33a', '#b48ef5', '#4cc9c0', '#f08a5d'];
@@ -64,7 +68,6 @@ const deviceStyle = computed(() => {
     '--device-accent-soft': accentAlpha(accent, 0.16),
     '--device-accent-faint': accentAlpha(accent, 0.07),
     '--device-accent-line': accentAlpha(accent, 0.45),
-    '--device-accent-glow': accentAlpha(accent, 0.16),
     '--device-accent-hover': accentAlpha(accent, 0.22),
   };
 });
@@ -146,10 +149,10 @@ function toggle() {
     >
       <span class="tree__chevron-wrap"><i class="pi pi-chevron-right chevron" aria-hidden="true"></i></span>
       <i class="pi tree__file-icon" :class="entry.deviceGroup ? (entry.transport === 'webrepl' ? 'pi-wifi' : 'pi-desktop') : (isSd ? 'pi-database tree__file-icon--sd' : 'pi-folder')" aria-hidden="true"></i>
-      <span class="tree__file-name">{{ entry.name }}</span>
-      <span v-if="entry.deviceGroup" class="tree__device-ip">
+      <span class="tree__file-name">{{ entry.deviceGroup ? deviceLabel : entry.name }}</span>
+      <span v-if="entry.deviceGroup" class="tree__device-address">
         <span class="tree__device-dot" aria-hidden="true"></span>
-        {{ entry.transport === 'webrepl' ? entry.name.replace('Wi-Fi · ', '') : entry.port }}
+        {{ deviceAddress }}
       </span>
     </div>
 
