@@ -216,6 +216,12 @@ function onKeydown(event) {
           : 'Connect an ESP32 before changing /boot.py'"
         @click="ctx.tree.addWebReplStartup"
       >Add WebREPL to boot.py</button>
+      <button
+        id="btn-shell-export"
+        type="button"
+        title="Save this board's Shell output as a text file"
+        @click="ctx.shell.exportTranscript"
+      >Save log</button>
       <button id="btn-shell-clear" @click="ctx.shell.shellClear">Clear</button>
       <button id="btn-shell-toggle" @click="ctx.layout.toggleShell">{{ store.shellVisible ? 'Hide' : 'Show' }}</button>
     </div>

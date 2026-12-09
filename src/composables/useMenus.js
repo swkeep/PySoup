@@ -79,6 +79,7 @@ Ctrl+Z / Y    Undo / redo`);
       { label: "ESP32 device stats", action: () => ctx.board.setStatsOpen(true) },
       { rule: true },
       { label: "Refresh files", action: () => ctx.tree.refreshTree() },
+      { label: "Save Shell log", action: () => ctx.shell.exportTranscript() },
       { label: "Clear Shell", action: () => ctx.shell.shellClear() },
     ],
     run: [

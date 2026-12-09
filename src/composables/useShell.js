@@ -13,6 +13,7 @@
 // polled independently. Switching the visible Shell never pauses the others,
 // so output produced in the background is still there when you come back.
 import { api, deviceHeaders, post } from "../lib/api.js";
+import { downloadBlob } from "../lib/download.js";
 import { useUiStore } from "../stores/ui.js";
 
 export function useShell(ctx) {
@@ -235,6 +236,36 @@ export function useShell(ctx) {
     }
   }
 
+  // Save the visible board's buffered Shell output as a plain-text log.
+  function exportTranscript() {
+    const id = shellDeviceId();
+    const view = ui.ensureShellView(id);
+    const device = store.devices.find((item) => item.id === id);
+    const label = device
+      ? (device.transport === "webrepl" ? `Wi-Fi ${device.host || device.port}` : `USB ${device.port}`)
+      : "no board";
+    const lines = view.lines.map((line) => {
+      const text = String(line.text || "").replace(/\n$/, "");
+      return line.kind === "command" ? `>>> ${text}` : text;
+    });
+    const stamp = new Date();
+    const text = [
+      "# PySoup Shell transcript",
+      `# Device: ${label}`,
+      `# Saved: ${stamp.toISOString()}`,
+      "",
+      ...lines,
+      "",
+    ].join("\n");
+    const safe = (device?.host || device?.port || "board").replace(/[^A-Za-z0-9._-]+/g, "-");
+    const suffix = stamp.toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    downloadBlob(
+      new Blob([text], { type: "text/plain;charset=utf-8" }),
+      `pysoup-shell-${safe}-${suffix}.txt`,
+    );
+    shellWrite("note", `Shell transcript saved (${lines.length} lines).`, id);
+  }
+
   function dispose() {
     for (const timer of pollTimers.values()) clearTimeout(timer);
     pollTimers.clear();
@@ -252,5 +283,6 @@ export function useShell(ctx) {
     submitCode,
     sendInput,
     viewShell,
+    exportTranscript,
   };
 }
