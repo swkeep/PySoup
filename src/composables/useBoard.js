@@ -61,15 +61,16 @@ export function useBoard(ctx, { transfer, stats }) {
       if (!code.trim()) return ctx.shell.shellWrite("note", "The selected code is empty.");
     }
     setRunning(true);
-    store.runningDeviceId = doc.deviceId || store.activeDeviceId;
-    ctx.shell.shellWrite("note", `>>> Run ${selectionOnly ? "selection from " : ""}${doc.path || doc.label}`);
+    const deviceId = doc.deviceId || store.activeDeviceId;
+    store.runningDeviceId = deviceId;
+    ctx.shell.shellWrite("note", `>>> Run ${selectionOnly ? "selection from " : ""}${doc.path || doc.label}`, deviceId);
     try {
-      const result = await post("/api/run", { code, path: doc.path || "" }, { headers: deviceHeaders(store.runningDeviceId) });
-      ctx.shell.printResult(result);
-      ctx.shell.renderVariables(result.vars, "This run did not create any variables.");
-      ctx.shell.shellWrite("note", "Program finished on the ESP32.");
+      const result = await post("/api/run", { code, path: doc.path || "" }, { headers: deviceHeaders(deviceId) });
+      ctx.shell.printResult(result, deviceId);
+      ctx.shell.renderVariables(result.vars, "This run did not create any variables.", deviceId);
+      ctx.shell.shellWrite("note", "Program finished on the ESP32.", deviceId);
     } catch (error) {
-      ctx.shell.shellWrite("err", error.message);
+      ctx.shell.shellWrite("err", error.message, deviceId);
     } finally {
       setRunning(false);
       store.runningDeviceId = "";
@@ -78,10 +79,10 @@ export function useBoard(ctx, { transfer, stats }) {
 
   async function stopRun() {
     try {
-      const target = store.runningDeviceId || store.shellDeviceId || store.activeDeviceId;
+      const target = store.runningDeviceId || store.runningShellDeviceId || store.activeDeviceId;
       await post("/api/stop", {}, { headers: deviceHeaders(target) });
       ctx.shell.shellWrite("note", "Interrupted the ESP32.");
-      ctx.shell.renderVariables([], "Interrupt the board and evaluate something to see its variables.");
+      ctx.shell.renderVariables([], "Interrupt the board and evaluate something to see its variables.", target);
     } catch (error) {
       ctx.shell.shellWrite("err", error.message);
     } finally {
@@ -424,7 +425,7 @@ export function useBoard(ctx, { transfer, stats }) {
     if (!deviceId || store.connectionBusy || store.treeRefreshCount > 0) return;
     const device = store.devices.find((item) => item.id === deviceId);
     if (!device) return;
-    if ((store.running && store.runningDeviceId === deviceId) || (store.shellSessionId && store.shellDeviceId === deviceId)) {
+    if ((store.running && store.runningDeviceId === deviceId) || store.shellRunningOn(deviceId)) {
       ctx.shell.shellWrite("note", "Stop the running program before disconnecting from the board.");
       return;
     }

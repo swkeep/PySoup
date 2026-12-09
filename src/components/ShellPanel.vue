@@ -21,7 +21,6 @@ const store = useWorkbenchStore();
 const ui = useUiStore();
 const ctx = injectWorkbench();
 
-const command = ref('');
 const inputEl = ref(null);
 const outEl = ref(null);
 
@@ -33,34 +32,73 @@ const OUTPUT_CLASSES = {
   note: 'shell__output--note',
 };
 
+// The device whose Shell is on screen. It can differ from the workbench's
+// active device, e.g. watching one board's output while editing files on
+// another; each device keeps its own buffered Shell.
+const shellDeviceId = computed(() => {
+  const id = ui.shellViewDeviceId;
+  return id && store.devices.some((device) => device.id === id) ? id : store.activeDeviceId;
+});
+const shellView = computed(() => ui.shellViews.get(shellDeviceId.value) || null);
+const shellLines = computed(() => shellView.value?.lines || []);
+const shellSession = computed(() => store.shellFor(shellDeviceId.value));
+const shellInteractive = computed(() => !!shellView.value?.interactive);
+const command = computed({
+  get: () => shellView.value?.input || '',
+  set: (value) => {
+    ui.ensureShellView(shellDeviceId.value).input = value;
+  },
+});
+
 const targetText = computed(() => {
-  const device = store.devices.find((item) => item.id === (store.shellSessionId ? store.shellDeviceId : store.activeDeviceId));
+  const device = store.devices.find((item) => item.id === shellDeviceId.value);
   if (!device) return 'no board';
   return device.transport === 'webrepl' ? (device.host || device.port) : (boardAddress(device.port, device.transport) || 'connected');
 });
 const targetTitle = computed(() => store.devices.length
-  ? `Shell commands run on the ESP32 at ${targetText.value}`
+  ? `Shell commands run on the ESP32 at ${targetText.value}. Each board keeps its own Shell.`
   : 'Connect an ESP32 to run Shell commands');
-const placeholder = computed(() => ui.shellInteractive
+const placeholder = computed(() => shellInteractive.value
   ? 'Program is running; type its input and press Enter'
   : "print('hello')");
-const inputTitle = computed(() => ui.shellInteractive
+const inputTitle = computed(() => shellInteractive.value
   ? 'Input is sent to the running MicroPython program. Use Stop to interrupt it.'
   : 'Use Tab after an object dot to complete its attributes.');
 
 watch(
-  () => ui.shellLines,
-  async () => {
-    await nextTick();
-    if (outEl.value) outEl.value.scrollTop = outEl.value.scrollHeight;
+  () => store.devices.map((device) => device.id).join('|'),
+  () => {
+    if (!ui.shellViewDeviceId || !store.devices.some((device) => device.id === ui.shellViewDeviceId)) {
+      ui.shellViewDeviceId = store.activeDeviceId || '';
+    }
+    ui.ensureShellView(ui.shellViewDeviceId || store.activeDeviceId || '');
   },
-  { deep: true },
+  { immediate: true },
 );
+
+watch(
+  shellDeviceId,
+  (id) => {
+    ui.ensureShellView(id);
+    nextTick(scrollToEnd);
+  },
+  { immediate: true },
+);
+
+watch(shellLines, scrollToEnd, { deep: true });
 
 watch(() => ui.focusShellNonce, () => inputEl.value?.focus());
 
 function outputClass(kind) {
   return OUTPUT_CLASSES[kind] || 'shell__output--note';
+}
+
+function scrollToEnd() {
+  if (outEl.value) outEl.value.scrollTop = outEl.value.scrollHeight;
+}
+
+function deviceLabel(device) {
+  return device.transport === 'webrepl' ? `Wi-Fi · ${device.host || device.port}` : `USB · ${device.port}`;
 }
 
 function focusEnd() {
@@ -72,36 +110,44 @@ function focusEnd() {
   });
 }
 
+function switchShell(deviceId) {
+  if (!deviceId || deviceId === shellDeviceId.value) return;
+  ctx.shell.viewShell(deviceId);
+  focusEnd();
+}
+
 function submit() {
   const code = command.value;
-  if (!code.trim() && !store.shellSessionId) return;
-  if (store.shellSessionId) {
+  const deviceId = shellDeviceId.value;
+  if (!code.trim() && !shellSession.value?.sessionId) return;
+  if (shellSession.value?.sessionId) {
     command.value = '';
-    ctx.shell.sendInput(code);
+    ctx.shell.sendInput(code, deviceId);
     return;
   }
-  if (store.shellStarting) return;
+  if (shellSession.value?.starting) return;
   command.value = '';
-  ctx.shell.submitCode(code);
+  ctx.shell.submitCode(code, deviceId);
 }
 
 async function complete() {
-  const result = await ctx.shell.completeInput(command.value, command.value.length);
+  const result = await ctx.shell.completeInput(command.value, command.value.length, shellDeviceId.value);
   if (!result) return;
   command.value = result.value;
   nextTick(() => inputEl.value?.setSelectionRange(result.cursor, result.cursor));
 }
 
 function historyStep(direction) {
-  if (!store.shellHistory.length) return;
+  const session = shellSession.value;
+  if (!session?.history.length) return;
   if (direction < 0) {
-    store.historyIndex = Math.max(0, store.historyIndex - 1);
-    command.value = store.shellHistory[store.historyIndex] || '';
+    session.historyIndex = Math.max(0, session.historyIndex - 1);
+    command.value = session.history[session.historyIndex] || '';
   } else {
-    store.historyIndex = Math.min(store.shellHistory.length, store.historyIndex + 1);
-    command.value = store.historyIndex >= store.shellHistory.length
+    session.historyIndex = Math.min(session.history.length, session.historyIndex + 1);
+    command.value = session.historyIndex >= session.history.length
       ? ''
-      : store.shellHistory[store.historyIndex];
+      : session.history[session.historyIndex];
   }
   focusEnd();
 }
@@ -109,7 +155,7 @@ function historyStep(direction) {
 function onKeydown(event) {
   if (event.key === 'Tab' && !event.shiftKey) {
     event.preventDefault();
-    if (!store.shellSessionId) complete();
+    if (!shellSession.value?.sessionId) complete();
   } else if (event.key === 'ArrowUp') {
     event.preventDefault();
     historyStep(-1);
@@ -129,10 +175,35 @@ function onKeydown(event) {
   >
     <div class="shell__head">
       <strong>SHELL</strong>
+      <div
+        v-if="store.devices.length"
+        class="shell__device-radio"
+        role="radiogroup"
+        aria-label="Shell device"
+        :title="targetTitle"
+      >
+        <button
+          v-for="device in store.devices"
+          :key="device.id"
+          type="button"
+          class="shell__device-option"
+          :class="{
+            'shell__device-option--active': device.id === shellDeviceId,
+            'shell__device-option--running': store.shellRunningOn(device.id),
+          }"
+          role="radio"
+          :aria-checked="device.id === shellDeviceId"
+          :title="`View the ${deviceLabel(device)} Shell${store.shellRunningOn(device.id) ? ' (program running)' : ''}`"
+          @click="switchShell(device.id)"
+        >
+          <span class="shell__device-dot" aria-hidden="true"></span>
+          <span class="shell__device-label">{{ deviceLabel(device) }}</span>
+        </button>
+      </div>
       <span
+        v-else
         class="shell__target"
         id="shell-target"
-        :class="{ 'shell__target--connected': store.deviceConnected }"
         :title="targetTitle"
       >{{ targetText }}</span>
       <span class="layout-spacer"></span>
@@ -151,7 +222,7 @@ function onKeydown(event) {
 
     <div class="shell__output" id="shell-out" ref="outEl">
       <span
-        v-for="line in ui.shellLines"
+        v-for="line in shellLines"
         :key="line.id"
         class="shell__output"
         :class="outputClass(line.kind)"
@@ -159,12 +230,12 @@ function onKeydown(event) {
     </div>
 
     <form class="shell-input" id="shell-form" autocomplete="off" @submit.prevent="submit">
-      <span class="shell__prompt" id="shell-prompt">{{ ui.shellInteractive ? '...' : '>>>' }}</span>
+      <span class="shell__prompt" id="shell-prompt">{{ shellInteractive ? '...' : '>>>' }}</span>
       <input
         id="shell-input"
         ref="inputEl"
         v-model="command"
-        :type="ui.shellInputType"
+        :type="shellView?.inputType || 'text'"
         :placeholder="placeholder"
         :title="inputTitle"
         spellcheck="false"

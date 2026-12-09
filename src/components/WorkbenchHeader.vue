@@ -30,7 +30,7 @@ const compileVisible = computed(() => !!activeDoc.value
   && !activeDoc.value.binary
   && fileExtension(activeDoc.value.label) === 'py');
 const programActive = computed(() => (store.running && store.runningDeviceId === store.activeDeviceId)
-  || (!!store.shellSessionId && store.shellDeviceId === store.activeDeviceId));
+  || store.shellRunningOn(store.activeDeviceId));
 const switching = computed(() => store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0);
 const runState = computed(() => (store.running ? 'Running…' : 'Ready'));
 
@@ -176,7 +176,7 @@ function switchDevice(event) {
           class="icon icon--stop"
           id="btn-stop"
           title="Stop execution (Shift+F5)"
-          :disabled="!store.running && !store.shellSessionId"
+          :disabled="!store.running && !store.anyShellRunning"
           @click="ctx.board.stopRun"
         >
           <i class="pi pi-stop" aria-hidden="true"></i>

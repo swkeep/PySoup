@@ -70,7 +70,7 @@ const deviceStyle = computed(() => {
 });
 const backupRunning = computed(() => store.boardBackupIds.has(props.entry.deviceId));
 const deviceActive = computed(() => (store.running && store.runningDeviceId === props.entry.deviceId)
-  || (store.shellSessionId && store.shellDeviceId === props.entry.deviceId));
+  || store.shellRunningOn(props.entry.deviceId));
 const disconnectTitle = computed(() => (deviceActive.value
   ? `Stop the running program on ${props.entry.name} before disconnecting`
   : `Disconnect from ${props.entry.name}`));

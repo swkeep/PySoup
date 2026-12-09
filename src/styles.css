@@ -2238,6 +2238,73 @@
     border-color: #3a5a44
   }
 
+  /* Radio-style board picker inside the Shell header. */
+  .shell__device-radio {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    max-width: 46vw;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px;
+    border: 1px solid #2e2e2e;
+    border-radius: 6px;
+    background: #1c1c1c
+  }
+
+  .shell__device-radio::-webkit-scrollbar {
+    display: none
+  }
+
+  .shell__head .shell__device-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    min-width: 0;
+    padding: 2px 8px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    color: #8f8f8f;
+    font: 11px var(--mono);
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+    cursor: pointer
+  }
+
+  .shell__head .shell__device-option:hover {
+    background: #262626;
+    color: #d0d0d0
+  }
+
+  .shell__head .shell__device-option--active {
+    border-color: #454545;
+    background: #333;
+    color: #fff
+  }
+
+  .shell__device-dot {
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #555
+  }
+
+  .shell__device-option--running .shell__device-dot,
+  .shell__device-option--active .shell__device-dot {
+    background: var(--green)
+  }
+
+  .shell__device-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap
+  }
+
   .shell__head .layout-spacer {
     flex: 1
   }

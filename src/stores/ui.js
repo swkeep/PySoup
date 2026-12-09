@@ -12,19 +12,20 @@ import { defineStore } from "pinia";
 let lineSeq = 0;
 let modalSeq = 0;
 
+const SHELL_WELCOME = "Run a MicroPython command here. When a program asks for input, type a response in the same field; use Stop to interrupt it.\n";
+
 export const useUiStore = defineStore("ui", {
   state: () => ({
-    shellLines: [{
-      id: ++lineSeq,
-      kind: "note",
-      text: "Run a MicroPython command here. When a program asks for input, type a response in the same field; use Stop to interrupt it.\n",
-    }],
-    shellInteractive: false,
-    shellInputType: "text",
+    // One rendered Shell per device, so switching shows that board's full
+    // history instead of replacing it.
+    shellViews: new Map(),
+    shellViewDeviceId: "",
     shellHeight: 0,
 
     variables: [],
     variablesNote: "",
+    variablesByDevice: new Map(),
+    variablesNoteByDevice: new Map(),
 
     status: {
       workspace: "not connected",
@@ -77,18 +78,37 @@ export const useUiStore = defineStore("ui", {
     },
   }),
   actions: {
-    addShellLine(kind, text) {
+    ensureShellView(deviceId) {
+      let view = this.shellViews.get(deviceId);
+      if (!view) {
+        view = {
+          lines: [{ id: ++lineSeq, kind: "note", text: SHELL_WELCOME }],
+          interactive: false,
+          inputType: "text",
+          input: "",
+        };
+        this.shellViews.set(deviceId, view);
+      }
+      return view;
+    },
+    updateShellView(deviceId, patch) {
+      const view = this.ensureShellView(deviceId);
+      Object.assign(view, patch);
+      return view;
+    },
+    addShellLine(deviceId, kind, text) {
       if (text === undefined || text === null || text === "") return;
-      this.shellLines.push({ id: ++lineSeq, kind, text });
+      this.ensureShellView(deviceId).lines.push({ id: ++lineSeq, kind, text });
     },
-    appendShellText(text) {
+    appendShellText(deviceId, text) {
       if (!text) return;
-      const last = this.shellLines[this.shellLines.length - 1];
+      const lines = this.ensureShellView(deviceId).lines;
+      const last = lines[lines.length - 1];
       if (last && last.kind === "stream") last.text += text;
-      else this.shellLines.push({ id: ++lineSeq, kind: "stream", text });
+      else lines.push({ id: ++lineSeq, kind: "stream", text });
     },
-    clearShell() {
-      this.shellLines = [];
+    clearShell(deviceId) {
+      this.ensureShellView(deviceId).lines = [];
     },
     openModal(descriptor) {
       this.modal = { id: ++modalSeq, ...descriptor };

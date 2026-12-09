@@ -8,89 +8,133 @@
 //                             |_|
 // https://github.com/swkeep
 
-// ESP32 shell sessions and the Variables inspector data. Output and variables
-// live in the UI store; ShellPanel.vue and VariablesPanel.vue render them.
+// ESP32 shell sessions and the Variables inspector data. Every connected board
+// has its own output buffer, session and history, and each running session is
+// polled independently. Switching the visible Shell never pauses the others,
+// so output produced in the background is still there when you come back.
 import { api, deviceHeaders, post } from "../lib/api.js";
 import { useUiStore } from "../stores/ui.js";
 
 export function useShell(ctx) {
   const { store } = ctx;
   const ui = useUiStore();
-  let sessionTimer = 0;
+  const pollTimers = new Map();
   let sessionVarsFetch = null;
 
-  function shellWrite(kind, text) {
-    if (text === undefined || text === null || text === "") return;
-    ui.addShellLine(kind, text.endsWith("\n") ? text : text + "\n");
+  // The device a shell action applies to: an explicit device when given, then
+  // the Shell currently on screen, then the workbench's active board.
+  function shellDeviceId(deviceId) {
+    if (deviceId) return deviceId;
+    if (ui.shellViewDeviceId && store.devices.some((item) => item.id === ui.shellViewDeviceId)) {
+      return ui.shellViewDeviceId;
+    }
+    return store.activeDeviceId;
   }
 
-  function shellStreamWrite(text) {
+  function shellWrite(kind, text, deviceId) {
+    if (text === undefined || text === null || text === "") return;
+    const id = shellDeviceId(deviceId);
+    ui.addShellLine(id, kind, text.endsWith("\n") ? text : text + "\n");
+  }
+
+  function shellStreamWrite(text, deviceId) {
     if (!text) return;
-    ui.appendShellText(text);
-    store.shellPromptTail = (store.shellPromptTail + text).slice(-240);
-    if (store.shellSessionId) {
-      ui.shellInputType = /password[^\r\n]*[:>]\s*$/i.test(store.shellPromptTail) ? "password" : "text";
+    const id = shellDeviceId(deviceId);
+    ui.appendShellText(id, text);
+    const previous = store.shellFor(id)?.promptTail || "";
+    const tail = (previous + text).slice(-240);
+    const entry = store.updateShell(id, { promptTail: tail });
+    if (entry?.sessionId) {
+      ui.updateShellView(id, {
+        inputType: /password[^\r\n]*[:>]\s*$/i.test(tail) ? "password" : "text",
+      });
     }
   }
 
-  function shellCommand(code) {
-    ui.addShellLine("command", code + "\n");
+  function shellCommand(code, deviceId) {
+    ui.addShellLine(shellDeviceId(deviceId), "command", code + "\n");
   }
 
   function shellClear() {
-    ui.clearShell();
-    shellWrite("note", "Shell cleared. Variables are kept.");
+    const id = shellDeviceId();
+    ui.clearShell(id);
+    shellWrite("note", "Shell cleared. Variables are kept.", id);
   }
 
-  function printResult(result) {
-    if (result.stdout) shellWrite("out", result.stdout.replace(/\n$/, ""));
-    if (result.stderr) shellWrite("err", result.stderr.replace(/\n$/, ""));
-    if (result.error) shellWrite("err", result.error.trimEnd());
+  function printResult(result, deviceId) {
+    const id = shellDeviceId(deviceId);
+    if (result.stdout) shellWrite("out", result.stdout.replace(/\n$/, ""), id);
+    if (result.stderr) shellWrite("err", result.stderr.replace(/\n$/, ""), id);
+    if (result.error) shellWrite("err", result.error.trimEnd(), id);
   }
 
-  function setShellInteractive(active) {
-    ui.shellInteractive = active;
-    if (!active) {
-      ui.shellInputType = "text";
-      store.shellPromptTail = "";
-    }
+  function setShellInteractive(deviceId, active) {
+    const id = shellDeviceId(deviceId);
+    ui.updateShellView(id, { interactive: active, inputType: "text" });
+    if (!active) store.updateShell(id, { promptTail: "" });
   }
 
-  async function pollShellSession(sessionId) {
-    if (sessionId !== store.shellSessionId) return;
+  // Point the Shell panel at another board; its buffered output and variables
+  // are already maintained by its own poll loop.
+  function viewShell(deviceId) {
+    if (!deviceId) return null;
+    ui.shellViewDeviceId = deviceId;
+    const view = ui.ensureShellView(deviceId);
+    ui.variables = ui.variablesByDevice.get(deviceId) || [];
+    ui.variablesNote = ui.variablesNoteByDevice.get(deviceId) || "";
+    return view;
+  }
+
+  function schedulePoll(deviceId, sessionId) {
+    clearTimeout(pollTimers.get(deviceId));
+    pollTimers.set(deviceId, setTimeout(() => pollShellSession(deviceId, sessionId), 150));
+  }
+
+  async function pollShellSession(deviceId, sessionId) {
+    const current = store.shellFor(deviceId);
+    if (!current || current.sessionId !== sessionId) return;
     try {
-      const poll = await post("/api/shell/poll", { session: sessionId, cursor: store.shellSessionCursor }, { headers: deviceHeaders(store.shellDeviceId) });
+      const poll = await post(
+        "/api/shell/poll",
+        { session: sessionId, cursor: current.cursor },
+        { headers: deviceHeaders(deviceId) },
+      );
+      // The session ended or the board was disconnected while we were away.
+      const entry = store.shellFor(deviceId);
+      if (!entry || entry.sessionId !== sessionId) return;
       if (poll.truncated) {
-        shellWrite("note", "[earlier output trimmed while the program was producing output]");
+        shellWrite("note", "[earlier output trimmed while the program was producing output]", deviceId);
       }
-      for (const chunk of poll.chunks || []) shellStreamWrite(chunk);
-      store.shellSessionCursor = poll.cursor || store.shellSessionCursor;
+      for (const chunk of poll.chunks || []) shellStreamWrite(chunk, deviceId);
+      store.updateShell(deviceId, { cursor: poll.cursor || entry.cursor });
       if (poll.done) {
-        store.shellSessionId = "";
-        store.shellDeviceId = "";
-        setShellInteractive(false);
+        store.updateShell(deviceId, { sessionId: "", promptTail: "" });
+        setShellInteractive(deviceId, false);
         const result = poll.result || {};
-        if (result.stderr) shellWrite("err", result.stderr.trimEnd());
-        if (result.error) shellWrite("err", result.error.trimEnd());
-        renderVariables(result.vars || []);
+        if (result.stderr) shellWrite("err", result.stderr.trimEnd(), deviceId);
+        if (result.error) shellWrite("err", result.error.trimEnd(), deviceId);
+        renderVariables(result.vars || [], "", deviceId);
         return;
       }
-      sessionTimer = setTimeout(() => pollShellSession(sessionId), 150);
+      schedulePoll(deviceId, sessionId);
     } catch (error) {
-      store.shellSessionId = "";
-      store.shellDeviceId = "";
-      setShellInteractive(false);
-      shellWrite("err", `Shell session ended: ${error.message}`);
+      const entry = store.shellFor(deviceId);
+      if (entry && entry.sessionId === sessionId) {
+        store.updateShell(deviceId, { sessionId: "", promptTail: "" });
+        setShellInteractive(deviceId, false);
+        shellWrite("err", `Shell session ended: ${error.message}`, deviceId);
+      }
     }
   }
 
-  async function completeInput(value, cursor = value.length) {
+  async function completeInput(value, cursor = value.length, deviceId) {
+    const id = shellDeviceId(deviceId);
     const before = value.slice(0, cursor);
     const match = before.match(/^(.*)\.([A-Za-z_]\w*)?$/);
     if (!match || !/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(match[1])) return null;
 
     try {
-      const result = await post("/api/complete", { expr: match[1] }, { headers: deviceHeaders(store.shellSessionId ? store.shellDeviceId : store.activeDeviceId) });
+      const result = await post("/api/complete", { expr: match[1] }, { headers: deviceHeaders(id) });
       const prefix = match[2] || "";
       const names = (result.completions || [])
         .map((item) => item.name)
@@ -102,60 +146,63 @@ export function useShell(ctx) {
           cursor: start + names[0].length,
         };
       }
-      if (names.length > 1) shellWrite("note", names.join("   "));
+      if (names.length > 1) shellWrite("note", names.join("   "), id);
       return null;
     } catch (error) {
-      shellWrite("err", `Shell completion failed: ${error.message}`);
+      shellWrite("err", `Shell completion failed: ${error.message}`, id);
       return null;
     }
   }
 
-  function sendInput(line) {
-    post("/api/shell/input", { session: store.shellSessionId, line }, { headers: deviceHeaders(store.shellDeviceId) })
+  function sendInput(line, deviceId) {
+    const id = shellDeviceId(deviceId);
+    const entry = store.shellFor(id);
+    post("/api/shell/input", { session: entry?.sessionId || "", line }, { headers: deviceHeaders(id) })
       .then(() => {
-        shellWrite("note", "[input sent to running program]");
+        shellWrite("note", "[input sent to running program]", id);
       })
-      .catch((error) => shellWrite("err", error.message));
+      .catch((error) => shellWrite("err", error.message, id));
   }
 
-  function submitCode(code) {
-    if (store.shellSessionId) {
-      sendInput(code);
+  function submitCode(code, deviceId) {
+    const id = shellDeviceId(deviceId);
+    const entry = id ? store.ensureShell(id) : null;
+    if (!entry) {
+      shellWrite("err", "Connect an ESP32 before running a Shell command.", id);
       return;
     }
-    if (store.shellStarting) return;
-    store.shellHistory.push(code);
-    store.historyIndex = store.shellHistory.length;
-    shellCommand(code);
-    store.shellStarting = true;
-    store.shellDeviceId = store.activeDeviceId;
-    post("/api/shell/start", { code }, { headers: deviceHeaders(store.shellDeviceId) })
+    if (entry.sessionId) {
+      sendInput(code, id);
+      return;
+    }
+    if (entry.starting) return;
+    entry.history.push(code);
+    entry.historyIndex = entry.history.length;
+    shellCommand(code, id);
+    store.updateShell(id, { starting: true });
+    post("/api/shell/start", { code }, { headers: deviceHeaders(id) })
       .then((started) => {
-        store.shellSessionId = started.session;
-        store.shellSessionCursor = 0;
-        setShellInteractive(true);
-        pollShellSession(store.shellSessionId);
+        store.updateShell(id, { sessionId: started.session, cursor: 0 });
+        setShellInteractive(id, true);
+        pollShellSession(id, started.session);
       })
       .catch((error) => {
-        store.shellDeviceId = "";
-        shellWrite("err", error.message);
+        shellWrite("err", error.message, id);
       })
       .finally(() => {
-        store.shellStarting = false;
+        store.updateShell(id, { starting: false });
       });
   }
 
-  function noteSessionVars(vars) {
-    if (Array.isArray(vars)) {
-      store.sessionVars = vars;
-      store.sessionVarsAt = Date.now();
-    }
-  }
-
-  function refreshSessionVars() {
+  async function refreshSessionVars() {
     if (sessionVarsFetch) return sessionVarsFetch;
-    sessionVarsFetch = api("/api/variables", { headers: deviceHeaders(store.shellSessionId ? store.shellDeviceId : store.activeDeviceId) })
-      .then((data) => noteSessionVars(data.vars))
+    sessionVarsFetch = api("/api/variables", { headers: deviceHeaders(store.activeDeviceId) })
+      .then((data) => {
+        if (Array.isArray(data.vars)) {
+          store.sessionVars = data.vars;
+          store.sessionVarsAt = Date.now();
+        }
+      })
       .catch(() => {})
       .finally(() => {
         sessionVarsFetch = null;
@@ -163,25 +210,34 @@ export function useShell(ctx) {
     return sessionVarsFetch;
   }
 
-  function renderVariables(vars, note = "") {
-    noteSessionVars(vars);
-    ui.variables = vars || [];
-    ui.variablesNote = note;
+  function renderVariables(vars, note = "", deviceId) {
+    const id = shellDeviceId(deviceId);
+    const list = Array.isArray(vars) ? vars : [];
+    ui.variablesByDevice.set(id, list);
+    ui.variablesNoteByDevice.set(id, note);
+    if (id === shellDeviceId()) {
+      ui.variables = list;
+      ui.variablesNote = note;
+    }
+    if (id === store.activeDeviceId) {
+      store.sessionVars = list;
+      store.sessionVarsAt = Date.now();
+    }
   }
 
   async function refreshVariables() {
+    const id = shellDeviceId();
     try {
-      const data = await api("/api/variables", { headers: deviceHeaders(store.shellSessionId ? store.shellDeviceId : store.activeDeviceId) });
-      renderVariables(data.vars);
+      const data = await api("/api/variables", { headers: deviceHeaders(id) });
+      renderVariables(data.vars, "", id);
     } catch (error) {
-      shellWrite("err", error.message);
+      shellWrite("err", error.message, id);
     }
   }
 
   function dispose() {
-    clearTimeout(sessionTimer);
-    store.shellSessionId = "";
-    setShellInteractive(false);
+    for (const timer of pollTimers.values()) clearTimeout(timer);
+    pollTimers.clear();
   }
 
   return {
@@ -195,5 +251,6 @@ export function useShell(ctx) {
     completeInput,
     submitCode,
     sendInput,
+    viewShell,
   };
 }

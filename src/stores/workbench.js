@@ -42,8 +42,6 @@ export const useWorkbenchStore = defineStore("workbench", {
     editorSettings: { ...editorDefaults },
     selectedVar: null,
 
-    shellHistory: [],
-    historyIndex: -1,
     booted: false,
     deviceConnected: false,
     devicePort: "",
@@ -52,11 +50,9 @@ export const useWorkbenchStore = defineStore("workbench", {
     connectionBusy: false,
     connectionDialogOpen: false,
     portsRefreshing: false,
-    shellSessionId: "",
-    shellDeviceId: "",
-    shellSessionCursor: 0,
-    shellStarting: false,
-    shellPromptTail: "",
+    // Every connected board keeps its own Shell session, so switching devices
+    // never interrupts the others and no buffered output is lost.
+    shells: new Map(),
     boardBackupIds: new Set(),
     sessionVars: [],
     sessionVarsAt: 0,
@@ -103,7 +99,39 @@ export const useWorkbenchStore = defineStore("workbench", {
       stale: false,
     },
   }),
+  getters: {
+    shellFor: (state) => (deviceId) => state.shells.get(deviceId) || null,
+    shellRunningOn: (state) => (deviceId) => !!state.shells.get(deviceId)?.sessionId,
+    anyShellRunning: (state) => [...state.shells.values()].some((item) => !!item.sessionId),
+    runningShellDeviceId: (state) => {
+      for (const [deviceId, item] of state.shells) {
+        if (item.sessionId) return deviceId;
+      }
+      return "";
+    },
+  },
   actions: {
+    ensureShell(deviceId) {
+      if (!deviceId) return null;
+      let entry = this.shells.get(deviceId);
+      if (!entry) {
+        entry = {
+          sessionId: "",
+          cursor: 0,
+          starting: false,
+          promptTail: "",
+          history: [],
+          historyIndex: -1,
+        };
+        this.shells.set(deviceId, entry);
+      }
+      return entry;
+    },
+    updateShell(deviceId, patch) {
+      const entry = this.ensureShell(deviceId);
+      if (entry) Object.assign(entry, patch);
+      return entry;
+    },
     toggleSidebar() {
       this.sidebarOpen = !this.sidebarOpen;
     },
