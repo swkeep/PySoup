@@ -186,6 +186,17 @@ function switchDevice(event) {
       <div class="header__utilities">
         <button
           class="icon"
+          id="btn-firmware"
+          type="button"
+          title="Flash ESP32 firmware (.bin) over USB serial"
+          aria-label="Flash ESP32 firmware"
+          :disabled="!store.ports.length && store.deviceTransport !== 'serial'"
+          @click="ctx.board.flashFirmware"
+        >
+          <i class="pi pi-upload" aria-hidden="true"></i>
+        </button>
+        <button
+          class="icon"
           id="btn-dev-tools"
           type="button"
           title="ESP32 tools: packages and device details"

@@ -30,6 +30,7 @@ from starlette.staticfiles import StaticFiles
 from .config import BAUD, SD_DEFAULTS, SD_LIMITS, SD_ROOT, UI_DIR, UI_FILE
 from .device import list_ports
 from .developer_tools import detect_device, mip, mip_catalog
+from .firmware import flash_firmware
 from .http import NO_STORE, json_endpoint, query_param
 from .linting import lint_code
 from .maintenance import compile_mpy, create_board_backup
@@ -346,6 +347,34 @@ def api_restart(request, body):
 
 
 @json_endpoint
+def api_firmware_flash(request, body):
+    state = workbench(request)
+    port = str(body.get("port") or "").strip()
+    result = flash_firmware(state, body)
+
+    reconnected = None
+    reconnect_error = ""
+    if body.get("reconnect") and port:
+        try:
+            session = state.connect("serial", port, baud=BAUD)
+            try:
+                session.device.device_info = detect_device(session.device)
+            except Exception as exc:
+                session.device.device_info = {"error": str(exc)}
+            session.language.schedule(session.language.device_session(), force=True)
+            reconnected = True
+        except Exception as exc:
+            reconnect_error = str(exc)
+
+    return {
+        "flash": result,
+        "reconnected": reconnected,
+        "reconnect_error": reconnect_error,
+        "status": state.status(),
+    }
+
+
+@json_endpoint
 def api_compile_mpy(request, body):
     return compile_mpy(
         str(body.get("code") or ""),
@@ -457,6 +486,7 @@ ROUTES = [
     Route("/api/shell/input", api_shell_input, methods=["POST"]),
     Route("/api/stop", api_stop, methods=["POST"]),
     Route("/api/restart", api_restart, methods=["POST"]),
+    Route("/api/firmware/flash", api_firmware_flash, methods=["POST"]),
     Route("/api/compile-mpy", api_compile_mpy, methods=["POST"]),
     Route("/api/mkdir", api_mkdir, methods=["POST"]),
     Route("/api/move", api_file_move, methods=["POST"]),

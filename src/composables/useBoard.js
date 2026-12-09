@@ -100,6 +100,101 @@ export function useBoard(ctx, { transfer, stats }) {
     }
   }
 
+  /* --------------------------------------------------------------- firmware */
+
+  function pickFirmwareFile() {
+    return new Promise((resolve) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".bin,application/octet-stream";
+      input.addEventListener("change", () => resolve(input.files?.[0] || null), { once: true });
+      input.addEventListener("cancel", () => resolve(null), { once: true });
+      input.click();
+    });
+  }
+
+  function bytesToBase64(bytes) {
+    let binary = "";
+    const chunk = 0x8000;
+    for (let start = 0; start < bytes.length; start += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(start, start + chunk));
+    }
+    return btoa(binary);
+  }
+
+  async function flashFirmware() {
+    const file = await pickFirmwareFile();
+    if (!file) return;
+    const defaultPort = store.deviceTransport === "serial"
+      ? store.devicePort
+      : (store.ports[0]?.device || "");
+    if (!defaultPort) {
+      ctx.shell.shellWrite("err", "Connect the ESP32 over USB serial before flashing firmware.");
+      return;
+    }
+    const values = await ctx.dialogs.askFields(
+      "Flash ESP32 firmware",
+      `Write ${file.name} to the board's flash over USB serial. The board is disconnected from PySoup, flashed with esptool, and restarted. Do not unplug it while flashing.`,
+      [
+        { key: "port", label: "USB serial port", type: "text", value: defaultPort, required: true },
+        { key: "address", label: "Flash address", type: "text", value: "0x0", required: true },
+        { key: "baud", label: "Flash baud", type: "number", value: 460800, min: 9600, max: 921600 },
+      ],
+      "Flash"
+    );
+    if (!values) return;
+    const port = values.port.trim();
+    const address = values.address.trim();
+    if (!/^0x[0-9a-f]{1,8}$/i.test(address)) {
+      ctx.shell.shellWrite("err", "Flash address must look like 0x0.");
+      return;
+    }
+    const device = store.devices.find((item) => item.transport === "serial" && item.port === port);
+    if (device && (store.shellRunningOn(device.id)
+      || (store.running && store.runningDeviceId === device.id))) {
+      ctx.shell.shellWrite("note", "Stop the program on that board before flashing its firmware.");
+      return;
+    }
+
+    transfer.showTransfer(`Flashing ${file.name}`, device?.id || "");
+    ctx.shell.shellWrite("note", `Flashing ${file.name} to ${port} at ${address}. Do not unplug the board.`, device?.id);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (!bytes.length) throw new Error("The selected firmware file is empty.");
+      if (bytes.length > 16 * 1024 * 1024) throw new Error("Firmware images larger than 16 MB are not supported.");
+      const result = await post("/api/firmware/flash", {
+        port,
+        address,
+        baud: values.baud,
+        filename: file.name,
+        base64: bytesToBase64(bytes),
+        reconnect: true,
+      });
+      applyStatus(result.status);
+      rememberBoard({ transport: "serial", port });
+      await refreshPorts();
+      await ctx.tree.refreshTree({ reload: true });
+      const flash = result.flash || {};
+      const size = `${Math.max(1, Math.round((flash.bytes || bytes.length) / 1024))} KB`;
+      ctx.shell.shellWrite("note", `Flashed ${flash.filename || file.name} (${size}) to ${port}.`);
+      if (result.reconnected) {
+        ctx.shell.shellWrite("note", `Reconnected to ${port} and re-indexed its files.`);
+      } else if (result.reconnect_error) {
+        ctx.shell.shellWrite("err", `Firmware was flashed, but reconnecting failed: ${result.reconnect_error}`);
+      }
+    } catch (error) {
+      ctx.shell.shellWrite("err", `Firmware flash failed: ${error.message}`);
+      try {
+        applyStatus(await api("/api/status"));
+        await refreshPorts();
+      } catch {
+        // Keep the last visible state if the backend is unavailable.
+      }
+    } finally {
+      transfer.hideTransfer(400);
+    }
+  }
+
   /* --------------------------------------------------------------- status */
 
   function renderLanguageStatus(info = store.languageStatusInfo) {
@@ -497,6 +592,7 @@ export function useBoard(ctx, { transfer, stats }) {
     disconnectBoard,
     disconnectDevice,
     reconnectRememberedBoard,
+    flashFirmware,
     toggleSd,
     editSdSettings,
     runScript,

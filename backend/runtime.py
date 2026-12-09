@@ -129,6 +129,20 @@ class Workbench:
             self.active_device_id = session.id
         return session
 
+    def disconnect_port(self, port):
+        """Close any serial sessions on a port, e.g. before esptool flashes it."""
+        removed = []
+        with self._lock:
+            for session in list(self.sessions.values()):
+                if session.transport == "serial" and session.device.port_name == port:
+                    self.sessions.pop(session.id, None)
+                    session.device.disconnect()
+                    removed.append(session.id)
+            if self.active_device_id in removed:
+                connected = [item for item in self.sessions.values() if item.device.connected]
+                self.active_device_id = connected[-1].id if connected else ""
+        return removed
+
     def disconnect(self, device_id=None):
         session = self.get_session(device_id)
         with self._lock:
