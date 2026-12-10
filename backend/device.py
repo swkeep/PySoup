@@ -698,6 +698,33 @@ class Device:
         return raw
 
     @_transaction
+    def read_bytes_range(self, path, offset, length):
+        """Read one bounded byte range without retaining the entire file."""
+        target = normalize_path(path)
+        offset = max(0, int(offset))
+        length = max(0, min(int(length), 32768))
+        if length == 0:
+            stat = self.execute("import os\nprint(os.stat(%r)[6])\n" % target, timeout=10)
+            return b"", int(stat["stdout"].strip() or 0)
+        script = (
+            "import ubinascii\n"
+            "_f=open(%r,'rb')\n"
+            "_f.seek(%d)\n"
+            "_n=%d\n"
+            "while _n:\n"
+            " _b=_f.read(min(8192,_n))\n"
+            " if not _b: break\n"
+            " print(ubinascii.b2a_base64(_b).decode().strip())\n"
+            " _n -= len(_b)\n"
+            "_f.close()\n" % (target, offset, length)
+        )
+        result = self.execute(script, timeout=30)
+        raw = b"".join(
+            base64.b64decode(line) for line in result["stdout"].splitlines() if line.strip()
+        )
+        return raw, None
+
+    @_transaction
     def read_file(self, path, progress=True, fresh=False):
         target = normalize_path(path)
         cached = None if fresh else self.cached_bytes(target)

@@ -98,6 +98,14 @@ async def api_board_backup(request):
 def api_file_read(request, body):
     session = device_session(request)
     path = query_param(request, "path")
+    if query_param(request, "range") == "1":
+        try:
+            offset = max(0, int(query_param(request, "offset", "0")))
+            length = max(0, min(32768, int(query_param(request, "length", "0"))))
+        except ValueError:
+            return {"error": "Invalid byte range."}, 400
+        raw, size = session.device.read_bytes_range(path, offset, length)
+        return {"path": path, "base64": base64.b64encode(raw).decode("ascii"), "offset": offset, "size": size}
     if query_param(request, "raw") == "1":
         raw = session.device.read_bytes(path, fresh=query_param(request, "fresh") == "1")
         return {"path": path, "base64": base64.b64encode(raw).decode("ascii")}

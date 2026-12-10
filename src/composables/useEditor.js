@@ -546,7 +546,8 @@ export function useEditor(ctx) {
     let cached = false;
     try {
       const binary = isBinaryFile(path);
-      const data = await api(`/api/file?path=${encodeURIComponent(path)}${binary ? "&raw=1" : ""}`, {
+      const csvLazy = !binary && path.toLowerCase().endsWith(".csv");
+      const data = await api(`/api/file?path=${encodeURIComponent(path)}${binary ? "&raw=1" : csvLazy ? "&range=1&offset=0&length=0" : ""}`, {
         headers: deviceHeaders(deviceId),
       });
       cached = !!data.cached;
@@ -555,8 +556,9 @@ export function useEditor(ctx) {
         deviceId,
         label: path.split("/").pop() || path,
         path,
-        content: binary ? "" : data.content,
-        saved: binary ? "" : data.content,
+        content: binary || csvLazy ? "" : data.content,
+        saved: binary || csvLazy ? "" : data.content,
+        csvLazy,
         binary: binary ? Uint8Array.from(atob(data.base64), (character) => character.charCodeAt(0)) : null,
       };
       store.docs.set(key, doc);

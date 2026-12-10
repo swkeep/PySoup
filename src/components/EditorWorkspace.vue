@@ -23,6 +23,7 @@ import CsvPreview from './CsvPreview.vue';
 import SymbolPeek from './SymbolPeek.vue';
 import { bindingLabel } from '../keybindings.js';
 import { editorThemeVariables } from '../editor/themes.js';
+import { api, deviceHeaders } from '../lib/api.js';
 
 const store = useWorkbenchStore();
 const ui = useUiStore();
@@ -34,6 +35,23 @@ const activeDoc = computed(() => store.docs.get(store.activeKey) || null);
 const isCsv = computed(() => /\.csv$/i.test(activeDoc.value?.path || activeDoc.value?.label || ''));
 watch(() => store.activeKey, () => { csvSource.value = false; });
 const keyLabel = (id) => bindingLabel(store.editorSettings, id);
+
+async function showCsvSource() {
+  const doc = activeDoc.value;
+  if (!doc) return;
+  try {
+    if (doc.csvLazy) {
+      const data = await api(`/api/file?path=${encodeURIComponent(doc.path)}`, { headers: deviceHeaders(doc.deviceId) });
+      doc.content = data.content;
+      doc.saved = data.content;
+      doc.csvLazy = false;
+      if (store.view) store.view.dispatch({ changes: { from: 0, to: store.view.state.doc.length, insert: data.content } });
+    }
+    csvSource.value = true;
+  } catch (error) {
+    ctx.shell.shellWrite('err', `Could not load CSV source: ${error.message}`);
+  }
+}
 
 const editorStyle = computed(() => {
   const { fontFamily, fontSize, theme } = store.editorSettings;
@@ -76,7 +94,7 @@ function onSplitterDown(event) {
           v-show="!!activeDoc && !activeDoc.binary && (!isCsv || csvSource)"
         ></div>
         <BinaryPreview v-if="activeDoc?.binary" :bytes="activeDoc.binary" />
-        <CsvPreview v-if="isCsv && !csvSource && !activeDoc?.binary" :content="activeDoc?.content || ''" @edit="csvSource = true" />
+        <CsvPreview v-if="isCsv && !csvSource && !activeDoc?.binary" :key="activeDoc.key" :path="activeDoc.path" :device-id="activeDoc.deviceId" @edit="showCsvSource" />
         <SymbolPeek />
         <TransferOverlay />
 

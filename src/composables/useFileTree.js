@@ -178,7 +178,7 @@ export function useFileTree(ctx) {
 
   async function refreshOpenDocuments(deviceId = "") {
     const openDocs = [...store.docs.values()].filter(
-      (doc) => doc.path && (!deviceId || doc.deviceId === deviceId)
+      (doc) => doc.path && !doc.csvLazy && (!deviceId || doc.deviceId === deviceId)
     );
     const results = await Promise.all(openDocs.map(async (doc) => {
       try {

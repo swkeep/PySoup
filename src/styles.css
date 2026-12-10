@@ -1532,6 +1532,10 @@
     cursor: pointer;
   }
 
+  .csv-preview__actions { display: flex; align-items: center; gap: 10px; }
+  .csv-preview__page-size { display: flex; align-items: center; gap: 6px; }
+  .csv-preview__page-size select { border: 1px solid var(--border, #444); border-radius: 4px; padding: 5px 7px; background: var(--panel); color: var(--editor-fg, #eee); font: inherit; }
+
   .csv-preview__scroll { flex: 1; overflow: auto; }
   .csv-preview table { border-collapse: collapse; min-width: 100%; width: max-content; font: 13px/1.5 var(--editor-font-family, var(--mono)); }
   .csv-preview th, .csv-preview td { min-width: 90px; max-width: 420px; padding: 7px 11px; border: 1px solid var(--border, #333); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1539,6 +1543,8 @@
   .csv-preview td { color: var(--editor-fg, #ccc); }
   .csv-preview tbody tr:nth-child(even) { background: color-mix(in srgb, var(--editor-fg, white) 4%, transparent); }
   .csv-preview__empty { margin: 20px; color: var(--editor-gutter, #999); }
+  .csv-preview__status { margin: 8px 14px; color: var(--editor-gutter, #999); font: 12px var(--editor-font-family, var(--mono)); }
+  .csv-preview__status--error { color: #ff8f8f; }
 
   .codemirror-host .cm-editor {
     height: 100%;
