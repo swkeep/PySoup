@@ -56,6 +56,8 @@ export const useUiStore = defineStore("ui", {
       cpu: "—",
     },
 
+    backgroundTasks: { open: false },
+
     guide: {
       open: false,
       query: "",

@@ -32,6 +32,7 @@
     --text: #d4d4d4;
     --muted: #9a9a9a;
     --bright: #f0f0f0;
+    --input: #191919;
     --blue: #6f9cf5;
     --green: #4cd964;
     --red: #f0524f;
@@ -1519,7 +1520,8 @@
     justify-content: space-between;
     padding: 9px 14px;
     border-bottom: 1px solid var(--border, #333);
-    color: var(--editor-gutter, #999);
+    background: var(--panel);
+    color: var(--text);
     font: 12px var(--editor-font-family, var(--mono));
   }
 
@@ -1528,13 +1530,13 @@
     border-radius: 4px;
     padding: 5px 9px;
     background: transparent;
-    color: inherit;
+    color: var(--text);
     cursor: pointer;
   }
 
   .csv-preview__actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
   .csv-preview__page-size { display: flex; align-items: center; gap: 6px; }
-  .csv-preview__page-size select { border: 1px solid var(--border, #444); border-radius: 4px; padding: 5px 7px; background: var(--panel); color: var(--editor-fg, #eee); font: inherit; }
+  .csv-preview__page-size select { border: 1px solid var(--border, #444); border-radius: 4px; padding: 5px 7px; background: var(--panel); color: var(--text); font: inherit; }
 
   .csv-preview__scroll { flex: 1; overflow: auto; }
   .csv-preview table { border-collapse: collapse; min-width: 100%; width: max-content; font: 13px/1.5 var(--editor-font-family, var(--mono)); }
@@ -2660,7 +2662,7 @@
     min-height: 26px;
     border: 1px solid var(--line);
     border-radius: 3px;
-    background: var(--input, #191919);
+    background: var(--input);
     color: inherit;
     font: inherit;
   }
@@ -2749,6 +2751,69 @@
   .inspector>#variables-panel {
     flex: 2 1 0
   }
+
+  .inspector>#background-tasks-panel {
+    flex: 1 1 0;
+    min-height: 170px
+  }
+
+  .background-tasks__body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px 12px 12px
+  }
+
+  .background-tasks__board { margin-bottom: 14px; }
+  .background-tasks__board-title {
+    margin: 0 0 7px;
+    color: var(--muted);
+    font: 10px var(--mono);
+    text-transform: uppercase;
+    letter-spacing: .04em
+  }
+
+  .background-tasks__message,
+  .background-tasks__help {
+    margin: 0 0 10px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45
+  }
+
+  .background-tasks__message--error { color: var(--red); }
+  .background-tasks__help { margin-top: 12px; }
+  .background-tasks__help code,
+  .background-task code { font: 10px var(--mono); color: var(--blue); }
+
+  .background-task {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px;
+    margin-bottom: 6px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+  }
+
+  .background-task__info { display: grid; gap: 4px; min-width: 0; }
+  .background-task__name { color: var(--text); font-size: 12px; }
+  .background-task code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .background-task__info small { color: var(--muted); font: 10px var(--mono); overflow-wrap: anywhere; }
+
+  .background-task__stop {
+    flex: none;
+    padding: 5px 8px;
+    border: 1px solid color-mix(in srgb, var(--red) 42%, var(--border));
+    background: color-mix(in srgb, var(--red) 10%, var(--panel));
+    color: var(--red);
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .background-task__stop:hover:not(:disabled) { background: color-mix(in srgb, var(--red) 18%, var(--panel)); }
+  .background-task__stop:disabled { opacity: .55; cursor: default; }
 
   .variables {
     flex: 1;
@@ -3134,6 +3199,20 @@
 
     .inspector {
       display: none
+    }
+
+    .inspector.inspector--background-tasks-open {
+      position: fixed;
+      z-index: 130;
+      top: 56px;
+      right: 0;
+      bottom: 44px;
+      display: flex;
+      width: min(88vw, 360px);
+      padding: 8px;
+      background: var(--panel);
+      border-left: 1px solid var(--line);
+      box-shadow: -18px 0 40px rgba(0, 0, 0, .45)
     }
 
     .sidebar {
@@ -3599,6 +3678,7 @@
     --text: #333333;
     --muted: #686868;
     --bright: #1f1f1f;
+    --input: #ffffff;
     --blue: #0067c0;
     --green: #16825d;
     --red: #c43832;
@@ -3785,7 +3865,7 @@
   }
 
   .app[data-ide-theme="vscode-light"] .connection-trigger {
-    background: #fff;
+    background: var(--input);
     color: var(--text);
   }
 
@@ -3890,6 +3970,34 @@
   .app[data-ide-theme="vscode-light"] .shell-input,
   .app[data-ide-theme="vscode-light"] .statusbar {
     background: var(--panel);
+  }
+
+  .app[data-ide-theme="vscode-light"] .shell__filters {
+    background: var(--panel);
+    color: var(--text);
+  }
+
+  .app[data-ide-theme="vscode-light"] .shell__filters input,
+  .app[data-ide-theme="vscode-light"] .shell__filters select,
+  .app[data-ide-theme="vscode-light"] .shell__filters button {
+    background: #fff;
+    color: var(--text);
+    border-color: var(--border);
+  }
+
+  .app[data-ide-theme="vscode-light"] .shell__filters label,
+  .app[data-ide-theme="vscode-light"] .shell__filter-count {
+    color: var(--muted);
+  }
+
+  .app[data-ide-theme="vscode-light"] .background-task__stop {
+    color: #a12622;
+    border-color: #d9a6a3;
+    background: #fff3f2;
+  }
+
+  .app[data-ide-theme="vscode-light"] .background-task__stop:hover:not(:disabled) {
+    background: #fbe4e2;
   }
 
   .app[data-ide-theme="vscode-light"] .tree__body::-webkit-scrollbar-thumb,

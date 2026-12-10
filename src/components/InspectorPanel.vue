@@ -15,14 +15,16 @@ import { useWorkbenchStore } from '../stores/workbench.js';
 import { useUiStore } from '../stores/ui.js';
 import VariablesPanel from './VariablesPanel.vue';
 import DeviceStatsPanel from './DeviceStatsPanel.vue';
+import BackgroundTasksPanel from './BackgroundTasksPanel.vue';
 
 const store = useWorkbenchStore();
 const ui = useUiStore();
 </script>
 
 <template>
-  <aside class="inspector" id="inspector" v-show="store.variablesVisible || ui.stats.open">
+  <aside class="inspector" :class="{ 'inspector--background-tasks-open': ui.backgroundTasks.open }" id="inspector" v-show="store.variablesVisible || ui.stats.open || ui.backgroundTasks.open">
     <VariablesPanel />
     <DeviceStatsPanel />
+    <BackgroundTasksPanel />
   </aside>
 </template>

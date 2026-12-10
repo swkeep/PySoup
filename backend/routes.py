@@ -119,6 +119,18 @@ def api_variables(request, body):
 
 
 @json_endpoint
+def api_background_tasks(request, body):
+    return {"tasks": device_session(request).device.background_tasks()}
+
+
+@json_endpoint
+def api_background_task_stop(request, body):
+    task_id = str(body.get("task_id") or "")
+    stopped = device_session(request).device.stop_background_task(task_id)
+    return {"task_id": task_id, "stopped": stopped}
+
+
+@json_endpoint
 def api_tree(request, body):
     devices = []
     only = query_param(request, "device_id")
@@ -447,6 +459,8 @@ ROUTES = [
     Route("/api/file", api_file_read, methods=["GET"]),
     Route("/api/file", api_file_write, methods=["PUT"]),
     Route("/api/variables", api_variables, methods=["GET", "POST"]),
+    Route("/api/background-tasks", api_background_tasks, methods=["GET"]),
+    Route("/api/background-tasks/stop", api_background_task_stop, methods=["POST"]),
     Route("/api/tree", api_tree),
     Route("/api/transfer", api_transfer),
     Route("/api/interpreter", api_interpreter, methods=["POST"]),

@@ -317,7 +317,7 @@ class Device:
                 self.port.write(b"\x03\x03\x01")
                 if b">" not in self._read_until(b">", 1.5):
                     continue
-                probe = self.execute("print('ok')\n", timeout=4)
+                probe = self.execute("print('ok')\n", timeout=4, _recovering=True)
                 if "ok" in probe["stdout"]:
                     return True
             except Exception:
@@ -369,7 +369,7 @@ class Device:
             raise RuntimeError("Choose an ESP32 port in the toolbar and connect first.")
 
     def execute(self, code, mode="exec", timeout=30, on_output=None, on_chunk=None,
-                discard_output=False):
+                discard_output=False, _recovering=False):
         with self.lock:
             self._require()
             payload = code
@@ -387,6 +387,8 @@ class Device:
             accepted = self._read_until(b"OK", 4)
             if b"OK" not in accepted:
                 text = accepted.decode("utf-8", "replace").strip()
+                if not _recovering and self.connected:
+                    self._enter_raw_repl(timeout=5)
                 raise RuntimeError("The board did not accept the command. " + (text or "Try reconnecting."))
             out = self._read_until(
                 b"\x04", timeout, on_output, on_chunk,
@@ -478,6 +480,69 @@ class Device:
             if len(parts) == 3:
                 items.append({"name": parts[0], "type": parts[1], "repr": parts[2]})
         return items[:300]
+
+    def background_tasks(self):
+        """List cooperative workers with top-level or _shared running flags."""
+        script = (
+            "_task_sources=[('',globals())]\n"
+            "_task_shared=globals().get('_shared')\n"
+            "if isinstance(_task_shared,dict):\n"
+            " _task_sources.append(('_shared',_task_shared))\n"
+            "for _task_source,_task_values in _task_sources:\n"
+            " for _task_key in sorted(_task_values):\n"
+            "  if _task_key.endswith('_running') and isinstance(_task_values[_task_key],bool) and _task_values[_task_key]:\n"
+            "   _task_base=_task_key[:-8].strip('_')\n"
+            "   _task_name=_task_base.replace('_',' ')\n"
+            "   _task_name=_task_name[:1].upper()+_task_name[1:]\n"
+            "   _task_details=[]\n"
+            "   if _task_source:\n"
+            "    for _task_suffix in ('value','count'):\n"
+            "     _task_detail_key=_task_base+'_'+_task_suffix\n"
+            "     if _task_detail_key in _task_values:\n"
+            "      _task_details.append(_task_suffix+'='+repr(_task_values[_task_detail_key])[:48])\n"
+            "   _task_id=(_task_source and 'dict:'+_task_source+':'+_task_key) or _task_key\n"
+            "   print(_task_id+'\\t'+_task_name+'\\t'+', '.join(_task_details))\n"
+        )
+        result = self.execute(script, timeout=10)
+        if result["stderr"].strip():
+            raise RuntimeError(_board_error(result))
+        tasks = []
+        for line in result["stdout"].splitlines():
+            flag, separator, remainder = line.partition("\t")
+            if separator and flag.endswith("_running"):
+                name, _, details = remainder.partition("\t")
+                tasks.append({"id": flag, "name": name or flag[:-8], "details": details})
+        return tasks
+
+    def stop_background_task(self, task_id):
+        """Ask one cooperative background worker to stop at its next flag check."""
+        task_id = str(task_id or "")
+        global_flag = re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*_running", task_id)
+        shared_flag = re.fullmatch(r"dict:_shared:[A-Za-z_][A-Za-z0-9_]*_running", task_id)
+        if not global_flag and not shared_flag:
+            raise ValueError("Invalid background task id.")
+        task_flag = task_id.split(":", 2)[2] if shared_flag else task_id
+        task_source = "_shared" if shared_flag else ""
+        script = (
+            "_task_flag=%r\n"
+            "_task_source=%r\n"
+            "_task_mapping=globals()\n"
+            "if _task_source:\n"
+            " _task_mapping=globals().get(_task_source)\n"
+            "_task_value=None\n"
+            "if isinstance(_task_mapping,dict):\n"
+            " _task_value=_task_mapping.get(_task_flag)\n"
+            "if isinstance(_task_value,bool) and _task_value:\n"
+            " _task_mapping[_task_flag]=False\n"
+            " print('stopping\\t'+_task_flag)\n"
+            "else:\n"
+            " print('not-running\\t'+_task_flag)\n"
+            % (task_flag, task_source)
+        )
+        result = self.execute(script, timeout=10)
+        if result["stderr"].strip():
+            raise RuntimeError(_board_error(result))
+        return result["stdout"].strip().startswith("stopping\t")
 
     def complete(self, expr):
         """Attribute names for a dotted expression, evaluated on the board."""

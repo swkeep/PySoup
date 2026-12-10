@@ -96,18 +96,25 @@ _freq = None
 try:
  import machine
  _machine = machine
- try: _freq = machine.freq()
- except Exception: pass
+ try:
+  _freq = machine.freq()
+ except Exception:
+  pass
  try:
   import ubinascii
   _uid = ubinascii.hexlify(machine.unique_id()).decode()
- except Exception: pass
-except Exception: pass
+ except Exception:
+  pass
+except Exception:
+ pass
 try:
  import esp32
- try: _chip = str(esp32.chip_info())
- except Exception: pass
-except Exception: pass
+ try:
+  _chip = str(esp32.chip_info())
+ except Exception:
+  pass
+except Exception:
+ pass
 _mods = {}
 for _name in ("network", "bluetooth", "mip", "machine", "esp32", "neopixel", "uasyncio"):
  try:
@@ -142,7 +149,8 @@ def mip(device, action, package="", target=""):
 _files = []
 try:
  _files = os.listdir("/lib")
-except Exception: pass
+except Exception:
+ pass
 _out = {"packages":sorted(_files)}
 print("__WORKBENCH_RESULT__:" + json.dumps(_out))
 '''

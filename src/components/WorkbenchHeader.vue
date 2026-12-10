@@ -28,6 +28,13 @@ const simulatorMenu = ref(null);
 const keyLabel = (id) => bindingLabel(store.editorSettings, id);
 
 const activeDoc = computed(() => store.docs.get(store.activeKey) || null);
+const shellDeviceConnected = computed(() => {
+  const shellId = ui.shellViewDeviceId;
+  const deviceId = shellId && store.devices.some((device) => device.id === shellId)
+    ? shellId
+    : store.activeDeviceId;
+  return !!store.devices.find((device) => device.id === deviceId)?.connected;
+});
 const compileVisible = computed(() => !!activeDoc.value
   && !activeDoc.value.binary
   && fileExtension(activeDoc.value.label) === 'py');
@@ -173,7 +180,7 @@ const disconnectTitle = computed(() => (programActive.value
           type="button"
           title="ESP32 tools: packages and device details"
           aria-label="Open ESP32 tools"
-          :disabled="!store.deviceConnected"
+          :disabled="!shellDeviceConnected"
           @click="ctx.board.openDeveloperTools"
         >
           <i class="pi pi-cog" aria-hidden="true"></i>
@@ -188,6 +195,18 @@ const disconnectTitle = computed(() => (programActive.value
           @click="ctx.board.setStatsOpen(!ui.stats.open)"
         >
           <i class="pi pi-chart-bar" aria-hidden="true"></i>
+        </button>
+        <button
+          class="icon"
+          id="btn-background-tasks"
+          type="button"
+          title="Show cooperative background tasks"
+          aria-label="Show cooperative background tasks"
+          :aria-expanded="ui.backgroundTasks.open"
+          :disabled="!store.deviceConnected"
+          @click="ui.backgroundTasks.open = !ui.backgroundTasks.open"
+        >
+          <i class="pi pi-list" aria-hidden="true"></i>
         </button>
         <button
           class="icon"

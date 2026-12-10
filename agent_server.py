@@ -295,6 +295,26 @@ def read_board_file(device_id: str, path: str) -> str:
 
 
 @mcp.tool()
+def list_board_background_tasks(device_id: str) -> str:
+    """List cooperative background tasks exposed by a connected ESP32."""
+    if not device_id:
+        raise ValueError("Provide a device_id from list_boards.")
+    result = _workbench_request("/api/background-tasks", device_id=device_id)
+    return json.dumps(result, ensure_ascii=False)
+
+
+@mcp.tool()
+def stop_board_background_task(device_id: str, task_id: str) -> str:
+    """Ask a cooperative ESP32 background task to stop at its next running-flag check."""
+    if not device_id:
+        raise ValueError("Provide a device_id from list_boards.")
+    result = _workbench_request(
+        "/api/background-tasks/stop", "POST", {"task_id": task_id}, device_id=device_id,
+    )
+    return json.dumps(result, ensure_ascii=False)
+
+
+@mcp.tool()
 def write_board_file(device_id: str, path: str, content: str, expected_sha256: str) -> str:
     """Update a UTF-8 text file on a specific board if its current SHA-256 matches read_board_file output."""
     if len(content.encode("utf-8")) > MAX_TEXT_BYTES:
