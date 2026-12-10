@@ -68,9 +68,6 @@ function choosePort(event) {
   ctx.board.chooseInterpreter(port);
 }
 
-function switchDevice(event) {
-  ctx.board.selectDevice(event.target.value);
-}
 </script>
 
 <template>
@@ -81,19 +78,6 @@ function switchDevice(event) {
 
     <div class="header__group header__right">
       <div class="header__device">
-        <select
-          v-if="store.devices.length"
-          id="active-device"
-          class="device-switcher"
-          :value="store.activeDeviceId"
-          aria-label="Active ESP32 device"
-          title="Switch the active ESP32; other connections stay available"
-          @change="switchDevice"
-        >
-          <option v-for="device in store.devices" :key="device.id" :value="device.id">
-            {{ device.transport === 'webrepl' ? `Wi-Fi · ${device.host || device.port}` : `USB · ${device.port}` }}
-          </option>
-        </select>
         <div class="port-select port-select--interpreter" title="Choose an ESP32 USB serial port">
           <span
             class="header__board-status"
