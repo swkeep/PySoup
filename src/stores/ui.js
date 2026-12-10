@@ -45,6 +45,7 @@ export const useUiStore = defineStore("ui", {
 
     stats: {
       open: false,
+      byDevice: new Map(),
       note: "Updates every 4 seconds while this panel is open.",
       serial: "—",
       heapFree: "—",

@@ -240,9 +240,9 @@ export function useBoard(ctx, { transfer, stats }) {
     if (!store.deviceConnected) {
       store.mipListLoaded = false;
       ui.devtools.open = false;
-      if (ui.stats.open) stats.setStatsOpen(false);
       ui.setDevToolStatus("Connect an ESP32 MicroPython board to use these tools.");
     }
+    if (!store.devices.some((device) => device.connected) && ui.stats.open) stats.setStatsOpen(false);
     store.sdMounted = !!info.sd?.mounted;
     store.sdManaged = !!info.sd?.managed;
     store.SD_ROOT = info.sd?.path || store.sdPins.path || SD_DEFAULT_SETTINGS.path;

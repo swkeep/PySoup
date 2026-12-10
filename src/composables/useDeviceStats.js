@@ -8,8 +8,8 @@
 //                             |_|
 // https://github.com/swkeep
 
-// Live ESP32 device statistics for the inspector panel. Polling only runs while
-// the panel is open and no file transfer is using the REPL.
+// Live ESP32 device statistics for every connected board. Polling only runs
+// while the panel is open and no file transfer is using a board's REPL.
 import { api, deviceHeaders } from "../lib/api.js";
 import { formatSize } from "../lib/files.js";
 import { useUiStore } from "../stores/ui.js";
@@ -37,20 +37,41 @@ export function useDeviceStats(ctx) {
     if (polling || !ui.stats.open) return;
     if (ui.transfer.visible) return;
     polling = true;
-    const deviceId = store.activeDeviceId;
-    ui.stats.note = "Reading live stats…";
+    const devices = store.devices.filter((device) => device.connected);
+    if (!devices.length) {
+      ui.stats.note = "Connect an ESP32 to read device stats.";
+      polling = false;
+      return;
+    }
+    ui.stats.note = `Reading stats from ${devices.length} connected board${devices.length === 1 ? "" : "s"}…`;
     try {
-      const stats = await api("/api/device-stats", { headers: deviceHeaders(deviceId) });
-      if (deviceId !== store.activeDeviceId) return;
-      ui.stats.serial = `${stats.port} · ${stats.baud} baud`;
-      ui.stats.heapFree = showStatBytes(stats.heap_free);
-      ui.stats.heapAlloc = showStatBytes(stats.heap_alloc);
-      ui.stats.flashFree = showStatBytes(stats.flash_free);
-      ui.stats.flashTotal = showStatBytes(stats.flash_total);
-      ui.stats.cpu = Number.isFinite(stats.cpu_hz)
-        ? `${(stats.cpu_hz / 1_000_000).toFixed(0)} MHz`
-        : "Unavailable";
-      ui.stats.note = `Updated ${new Date().toLocaleTimeString()}. Refreshes every 4 seconds.`;
+      const results = await Promise.allSettled(devices.map(async (device) => {
+        const values = await api("/api/device-stats", { headers: deviceHeaders(device.id) });
+        return {
+          serial: `${values.port} · ${values.baud} baud`,
+          heapFree: showStatBytes(values.heap_free),
+          heapAlloc: showStatBytes(values.heap_alloc),
+          flashFree: showStatBytes(values.flash_free),
+          flashTotal: showStatBytes(values.flash_total),
+          cpu: Number.isFinite(values.cpu_hz) ? `${(values.cpu_hz / 1_000_000).toFixed(0)} MHz` : "Unavailable",
+          error: "",
+          updatedAt: Date.now(),
+        };
+      }));
+      const byDevice = new Map(ui.stats.byDevice);
+      let failed = 0;
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") byDevice.set(devices[index].id, result.value);
+        else {
+          failed += 1;
+          byDevice.set(devices[index].id, {
+            ...(byDevice.get(devices[index].id) || {}),
+            error: result.reason?.message || "Could not read stats.",
+          });
+        }
+      });
+      ui.stats.byDevice = byDevice;
+      ui.stats.note = `Updated ${new Date().toLocaleTimeString()} · ${devices.length - failed}/${devices.length} boards. Refreshes every 4 seconds.`;
     } catch (error) {
       ui.stats.note = error.message;
     } finally {
