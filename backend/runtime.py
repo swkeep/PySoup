@@ -13,7 +13,7 @@ from __future__ import annotations
 import threading
 
 from .config import BUILD, SERVER_SESSION
-from .device import Device, serial_available, websocket_available
+from .device import Device, list_ports, serial_available, websocket_available
 from .language import LanguageService
 from .transfers import TransferTracker
 
@@ -30,12 +30,13 @@ class DeviceSession:
         self.shell_lock = threading.RLock()
         self.shell_session = None
         self.host = ""
+        self.address = ""
 
     def public(self):
         return {
             "id": self.id,
             "connected": self.device.connected,
-            "port": self.device.port_name,
+            "port": self.device.port_name or self.address,
             "transport": self.transport,
             "host": self.host,
             "device_info": self.device.device_info,
@@ -108,6 +109,7 @@ class Workbench:
                 return existing
 
         session = DeviceSession(device_id, transport)
+        session.address = str(address).strip().strip("[]")
         try:
             if transport == "webrepl":
                 session.device.connect_webrepl(address, password, port)
@@ -154,8 +156,20 @@ class Workbench:
         return self.status()
 
     def status(self):
+        # A serial handle can remain marked open after a USB cable is removed.
+        # Compare it with the OS port list so API status reflects the physical
+        # disconnect promptly. WebREPL exposes socket closure through is_open.
+        try:
+            available_ports = {item.device for item in list_ports.comports()} if list_ports else None
+        except Exception:
+            available_ports = None
         with self._lock:
-            devices = [session.public() for session in self.sessions.values() if session.device.connected]
+            sessions = list(self.sessions.values())
+            for session in sessions:
+                if (session.transport == "serial" and session.device.connected
+                        and available_ports is not None and session.address not in available_ports):
+                    session.device.disconnect()
+            devices = [session.public() for session in sessions]
             active_id = self.active_device_id
             active = self.sessions.get(active_id)
         if active and not active.device.connected:

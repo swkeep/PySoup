@@ -33,6 +33,7 @@ export function useBoard(ctx, { transfer, stats }) {
   const { store } = ctx;
   const ui = useUiStore();
   let statusTimer = 0;
+  const autoReconnectAttempts = new Map();
 
   try {
     const saved = JSON.parse(localStorage.getItem(SAVED_BOARDS_KEY) || "[]");
@@ -472,6 +473,36 @@ export function useBoard(ctx, { transfer, stats }) {
     }
   }
 
+  async function retryRememberedSerial(device) {
+    if (device.transport !== "serial" || store.connectionBusy || store.connectionDialogOpen) return;
+    const saved = store.savedBoards.find((board) => board.transport === "serial" && board.port === device.port);
+    if (!saved) return;
+    const attempt = autoReconnectAttempts.get(device.id) || { count: 0, nextAt: 0, busy: false };
+    if (attempt.busy || attempt.count >= 5 || Date.now() < attempt.nextAt) return;
+    attempt.busy = true;
+    attempt.nextAt = Date.now() + 3000;
+    autoReconnectAttempts.set(device.id, attempt);
+    try {
+      const ports = await api("/api/ports");
+      if (!(ports.ports || []).some((port) => port.device === device.port)) return;
+      attempt.count += 1;
+      const info = await post("/api/interpreter", { port: device.port, baud: sharedConfig.serialBaud });
+      autoReconnectAttempts.delete(device.id);
+      applyStatus(info);
+      store.currentDir = "/";
+      store.deviceCurrentDirs.set(store.activeDeviceId, "/");
+      await ctx.tree.refreshTree({ reload: true });
+      await ctx.editor.restoreDeviceTabs(store.activeDeviceId);
+      ctx.shell.shellWrite("note", `Reconnected to ${device.port} automatically.`);
+    } catch {
+      if (attempt.count >= 5) {
+        ctx.shell.shellWrite("note", `Could not reconnect to ${device.port} after 5 tries. Reconnect it from the device picker.`);
+      }
+    } finally {
+      attempt.busy = false;
+    }
+  }
+
   async function connectWebRepl(defaultHost = "", defaultPort = 8266, suppliedValues = null) {
     if (store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0) return;
     let values = suppliedValues;
@@ -604,11 +635,22 @@ export function useBoard(ctx, { transfer, stats }) {
     if (info) maybeOfferReconnect(info);
     setRunning(false);
     ctx.shell.refreshSessionVars();
-    statusTimer = setInterval(() => {
-      api("/api/status").then((status) => {
-        renderLanguageStatus(status);
-        store.devices = status.devices || store.devices;
-      }).catch(() => { });
+    statusTimer = setInterval(async () => {
+      try {
+        const previousConnectedIds = new Set(store.devices.filter((device) => device.connected).map((device) => device.id));
+        const status = await api("/api/status");
+        const droppedIds = new Set((status.devices || [])
+          .filter((device) => !device.connected && previousConnectedIds.has(device.id))
+          .map((device) => device.id));
+        applyStatus(status);
+        for (const device of status.devices || []) {
+          if (!device.connected && device.transport === "serial") void retryRememberedSerial(device);
+          if (!device.connected && device.transport === "webrepl" && droppedIds.has(device.id)) {
+            ui.setReconnect(true, `Wi-Fi board ${device.host || device.port} disconnected. Reconnect and enter its WebREPL password.`);
+          }
+          if (device.connected) autoReconnectAttempts.delete(device.id);
+        }
+      } catch { }
     }, 1500);
   }
 
