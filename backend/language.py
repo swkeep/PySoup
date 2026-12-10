@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from .config import SD_ROOT
+from .config import MICROPYTHON_STUBS, SD_ROOT
 from .paths import normalize_path
 
 try:
@@ -184,15 +184,16 @@ class LanguageService:
                 "Python language features require Jedi. Run: python -m pip install -r requirements.txt"
             )
         method = str(data.get("method") or "")
-        if not self.device.connected:
+        if not self.device.connected and method != "signature":
             raise RuntimeError("Connect the ESP32 before using project language features.")
         session = self.device_session()
         with self.lock:
-            self.schedule(session)
-            if self.session == session and self.root:
+            if self.device.connected:
+                self.schedule(session)
+            if self.device.connected and self.session == session and self.root:
                 project_root = Path(self.root)
             else:
-                project_root = self._ensure_temp() / "warming-up"
+                project_root = self._ensure_temp() / ("warming-up" if self.device.connected else "offline")
                 project_root.mkdir(parents=True, exist_ok=True)
             relative_path = normalize_path(data.get("path") or "/__editor_buffer__.py")
             target = (project_root / relative_path.lstrip("/")).resolve()
@@ -216,7 +217,13 @@ class LanguageService:
                     self.hover_cache.pop(hover_key, None)
             project = self.projects.get(root_key)
             if project is None:
-                project = jedi.Project(root_key, load_unsafe_extensions=False)
+                added_sys_path = [str(MICROPYTHON_STUBS)] if MICROPYTHON_STUBS and \
+                    MICROPYTHON_STUBS.is_dir() else []
+                project = jedi.Project(
+                    root_key,
+                    added_sys_path=added_sys_path,
+                    load_unsafe_extensions=False,
+                )
                 self.projects[root_key] = project
             script = jedi.Script(code=code, path=str(target), project=project)
 
@@ -245,6 +252,31 @@ class LanguageService:
                 names = script.goto(line, column, follow_imports=True,
                                     follow_builtin_imports=False)
                 return {"results": [describe(name) for name in names[:20]]}
+            if method == "complete":
+                names = script.complete(line, column)
+                results = []
+                for name in names[:100]:
+                    results.append({
+                        "name": name.name,
+                        "complete": name.complete,
+                        "description": name.description,
+                        "doc": (name.docstring() or "")[:800],
+                        "type": name.type,
+                    })
+                return {"results": results}
+            if method == "signature":
+                signatures = script.get_signatures(line, column)
+                results = []
+                for signature in signatures[:5]:
+                    params = list(signature.params)
+                    results.append({
+                        "name": signature.name,
+                        "params": [{"name": param.name, "description": param.description}
+                                   for param in params],
+                        "active_param": signature.index,
+                        "doc": (signature.docstring() or "")[:800],
+                    })
+                return {"results": results}
             if method == "references":
                 names = script.get_references(line, column, include_builtins=False,scope="project")
                 return {"results": [describe(name) for name in names[:300]]}

@@ -26,10 +26,11 @@ import {
 } from "@codemirror/autocomplete";
 import { lintGutter, lintKeymap, linter } from "@codemirror/lint";
 import { oneDark } from "@codemirror/theme-one-dark";
-import { MICROPY_MODULES, MICROPY_BUILTINS, MICROPY_ATTRS } from "../micropython-docs.js";
+import { MICROPY_MODULES, MICROPY_BUILTINS, MICROPY_KEYWORDS, MICROPY_ATTRS } from "../micropython-docs.js";
 import { notifyEditorChange } from "../emulator.js";
 import { createPythonCompletions } from "../editor/completions.js";
 import { infoNode } from "../editor/docs.js";
+import { signatureHelp } from "../editor/signature-help.js";
 import { pythonLintSource } from "../editor/lint.js";
 import { insideStringOrComment, wordAt } from "../editor/text.js";
 import { api, deviceHeaders, post } from "../lib/api.js";
@@ -47,6 +48,28 @@ export function useEditor(ctx) {
   const pythonCompletions = createPythonCompletions({
     store,
     refreshSessionVars: () => ctx.shell.refreshSessionVars(),
+    requestJediCompletions: (state, position) => {
+      const doc = store.docs.get(store.activeKey);
+      const line = state.doc.lineAt(position);
+      return post("/api/language", {
+        method: "complete",
+        path: doc?.path || "",
+        code: state.doc.toString(),
+        line: line.number,
+        column: position - line.from,
+      }, { headers: deviceHeaders(doc?.deviceId || store.activeDeviceId) });
+    },
+  });
+  const pythonSignatureHelp = signatureHelp((state, position) => {
+    const doc = store.docs.get(store.activeKey);
+    const line = state.doc.lineAt(position);
+    return post("/api/language", {
+      method: "signature",
+      path: doc?.path || "",
+      code: state.doc.toString(),
+      line: line.number,
+      column: position - line.from,
+    }, { headers: deviceHeaders(doc?.deviceId || store.activeDeviceId) });
   });
 
   /* ------------------------------------------------------ symbol navigation */
@@ -187,7 +210,9 @@ export function useEditor(ctx) {
     if (!word || insideStringOrComment(view.state, word.from)) return null;
     const definition = symbolDefinitions(word.name)[0];
     const builtin = MICROPY_BUILTINS[word.name] || MICROPY_MODULES[word.name];
-    let item = builtin;
+    let item = builtin || (MICROPY_KEYWORDS[word.name]
+      ? { sig: word.name, doc: MICROPY_KEYWORDS[word.name] }
+      : null);
     if (!item) {
       for (const table of Object.values(MICROPY_ATTRS)) {
         if (table[word.name]) { item = table[word.name]; break; }
@@ -214,7 +239,7 @@ export function useEditor(ctx) {
   async function symbolHover(view, position) {
     const word = wordAt(view.state, position);
     if (!word || insideStringOrComment(view.state, word.from)) return null;
-    const hasFastDocs = MICROPY_BUILTINS[word.name] || MICROPY_MODULES[word.name] ||
+    const hasFastDocs = MICROPY_BUILTINS[word.name] || MICROPY_MODULES[word.name] || MICROPY_KEYWORDS[word.name] ||
       store.sessionVars.some((entry) => entry.name === word.name) ||
       Object.values(MICROPY_ATTRS).some((table) => table[word.name]);
     if (hasFastDocs) return localSymbolHover(view, position);
@@ -293,6 +318,7 @@ export function useEditor(ctx) {
         maxRenderedOptions: 60,
         defaultKeymap: false,
       }),
+      ...pythonSignatureHelp,
       hoverTooltip(symbolHover, { hoverTime: 350 }),
       indentOnInput(),
       python(),

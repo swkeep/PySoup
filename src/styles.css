@@ -1675,6 +1675,18 @@
     overflow: hidden;
   }
 
+  .completion-docs__signature {
+    margin: 0 0 4px;
+    color: #b9b9b9;
+    font: 11px/1.5 var(--mono);
+    white-space: nowrap;
+  }
+
+  .completion-docs__param.is-active {
+    background: #2b3a4a;
+    color: #fff;
+  }
+
   .codemirror-host .cm-tooltip-autocomplete>ul {
     max-height: 290px;
     padding: 5px;

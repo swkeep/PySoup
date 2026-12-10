@@ -28,7 +28,7 @@ const KEYWORD_LABELS = Object.keys(MICROPY_KEYWORDS);
 const BUILTIN_LABELS = Object.keys(MICROPY_BUILTINS);
 const MODULE_LABELS = Object.keys(MICROPY_MODULES);
 
-export function createPythonCompletions({ store, refreshSessionVars }) {
+export function createPythonCompletions({ store, refreshSessionVars, requestJediCompletions }) {
   function documentWords(state, exclude) {
     const words = [];
     const seen = new Set();
@@ -86,40 +86,20 @@ export function createPythonCompletions({ store, refreshSessionVars }) {
     return options;
   }
 
-  function attributeCompletions(expr, from) {
-    if (!COMPLETE_EXPR.test(expr)) return null;
-    const curated = curatedAttributes(expr);
-    const cached = store.attributeCache.get(expr);
-    if (cached && Date.now() - cached.at < 4000) {
-      return { from, options: mergeOptions(curated, cached.options), validFor: /^[\w]*$/ };
-    }
-    const runtime = post("/api/complete", { expr })
-      .then((data) => {
-        const source = data.source === "esp32" ? "ESP32" : "session";
-        const options = (data.completions || [])
-          .filter((item) => item && item.name)
-          .map((item) => {
-            const doc = docsTableFor(expr)?.[item.name];
-            const option = docOption(item.name, doc || {}, doc ? "MicroPython" : source, 1);
-            option.type = ["method", "property", "class", "namespace", "constant", "variable"].includes(item.type)
-              ? item.type
-              : "variable";
-            option.detail = item.type || "";
-            if (!doc && item.doc) {
-              option.docSig = `${expr}.${item.name}`;
-              option.docText = item.doc;
-            }
-            return option;
-          });
-        store.attributeCache.set(expr, { at: Date.now(), options });
-        return { from, options: mergeOptions(curated, options), validFor: /^[\w]*$/ };
-      })
-      .catch(() => (curated.length ? { from, options: curated, validFor: /^[\w]*$/ } : null));
-    if (curated.length) {
-      runtime.catch(() => {});
-      return { from, options: curated, validFor: /^[\w]*$/ };
-    }
-    return runtime;
+  function jediOptions(state, position) {
+    if (!requestJediCompletions) return Promise.resolve([]);
+    return requestJediCompletions(state, position).then((data) => (data.results || [])
+      .filter((item) => item?.name)
+      .map((item) => ({
+        label: item.name,
+        type: item.type || "variable",
+        detail: item.description || item.type || "Python",
+        docSig: item.description || item.name,
+        docText: item.doc || "",
+        docSource: "Jedi · MicroPython project",
+        boost: 4,
+        info: infoNode,
+      }))).catch(() => []);
   }
 
   return function pythonCompletions(context) {
@@ -131,7 +111,32 @@ export function createPythonCompletions({ store, refreshSessionVars }) {
     const dot = text.lastIndexOf(".");
     if (dot >= 0) {
       const expr = text.slice(0, dot);
-      if (COMPLETE_EXPR.test(expr)) return attributeCompletions(expr, word.from + dot + 1);
+      if (COMPLETE_EXPR.test(expr)) {
+        const from = word.from + dot + 1;
+        const curated = curatedAttributes(expr);
+        const cached = store.attributeCache.get(expr);
+        const runtime = cached && Date.now() - cached.at < 4000
+          ? Promise.resolve(cached.options)
+          : post("/api/complete", { expr })
+            .then((data) => (data.completions || []).filter((item) => item?.name)
+              .map((item) => {
+                const doc = docsTableFor(expr)?.[item.name];
+                const option = docOption(item.name, doc || {}, doc ? "MicroPython" : "ESP32", 1);
+                option.type = item.type || "variable";
+                if (!doc && item.doc) option.docText = item.doc;
+                return option;
+              }))
+            .then((options) => {
+              store.attributeCache.set(expr, { at: Date.now(), options });
+              return options;
+            })
+            .catch(() => []);
+        const jedi = jediOptions(context.state, context.pos);
+        return Promise.all([runtime, jedi]).then(([board, project]) => {
+          const merged = mergeOptions(curated, mergeOptions(board, project));
+          return { from, options: merged, validFor: /^[\w]*$/ };
+        });
+      }
       return null;
     }
 
@@ -200,6 +205,14 @@ export function createPythonCompletions({ store, refreshSessionVars }) {
       add({ label, type: "text", detail: "word", boost: -1 });
     }
 
+    const projectCompletions = jediOptions(context.state, context.pos);
+    if (context.explicit || text.length >= 2 || importing) {
+      return projectCompletions.then((project) => ({
+        from: word.from,
+        options: mergeOptions(options, project),
+        validFor: /^[\w]*$/,
+      }));
+    }
     return { from: word.from, options, validFor: /^[\w]*$/ };
   };
 }

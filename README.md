@@ -58,6 +58,13 @@ python -m backend
 Open <http://127.0.0.1:3000/> and pick the MicroPython Device in the port list.
 `npm start` is a shortcut for `python -m backend`.
 
+Jedi completion uses the connected board's mirrored Python project. To include
+MicroPython library and firmware APIs, set `PYSOUP_MICROPYTHON_STUBS` to a local
+directory containing `.pyi` files or stub packages before starting the backend.
+Jedi adds that directory to the project while using the host Python interpreter
+for analysis. If unset, completion still uses the board's mirrored Python files
+and PySoup's built-in MicroPython completion data.
+
 For Wi-Fi, first enable WebREPL and set its password on the board. The toolbar's
 Wi-Fi button asks for the board's IP address, WebREPL port (8266 by default),
 and password each time; the password is not saved. WebREPL traffic is

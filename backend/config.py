@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import os
 import secrets
 from pathlib import Path
 
@@ -36,3 +37,8 @@ SD_LIMITS = {name: tuple(bounds) for name, bounds in SHARED["sd"]["limits"].item
 
 SD_DRIVER_SOURCE = ROOT / "board" / "sdcard.py"
 SD_DRIVER_PATH = "/sdcard.py"
+
+# Optional directory containing MicroPython .pyi or stub packages. Jedi adds
+# this to each mirrored board project so completion resolves board APIs.
+MICROPYTHON_STUBS = Path(os.environ["PYSOUP_MICROPYTHON_STUBS"]).expanduser().resolve() \
+    if os.environ.get("PYSOUP_MICROPYTHON_STUBS") else None
