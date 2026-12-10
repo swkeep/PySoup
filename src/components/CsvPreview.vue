@@ -102,6 +102,9 @@ onMounted(loadMore);
         <label class="csv-preview__page-size">
           <span>Page size</span>
           <select v-model.number="pageBytes" aria-label="CSV page size">
+            <option :value="1024">1 KiB</option>
+            <option :value="2048">2 KiB</option>
+            <option :value="4096">4 KiB</option>
             <option :value="8192">8 KiB</option>
             <option :value="16384">16 KiB</option>
             <option :value="32768">32 KiB</option>
@@ -113,11 +116,11 @@ onMounted(loadMore);
     <div v-if="header" ref="scrollPane" class="csv-preview__scroll" @scroll.passive="onScroll">
       <table>
         <thead><tr><th v-for="(cell, index) in header" :key="index">{{ cell || `Column ${index + 1}` }}</th></tr></thead>
-        <tbody>
+        <TransitionGroup name="csv-row" tag="tbody">
           <tr v-for="(item, rowIndex) in rows" :key="rowIndex">
             <td v-for="column in columns" :key="column">{{ item[column - 1] ?? '' }}</td>
           </tr>
-        </tbody>
+        </TransitionGroup>
       </table>
       <p v-if="loading" class="csv-preview__status">Loading more rows…</p>
       <p v-else-if="error" class="csv-preview__status csv-preview__status--error">{{ error }}</p>

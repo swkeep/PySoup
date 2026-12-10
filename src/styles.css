@@ -1542,6 +1542,8 @@
   .csv-preview th { position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--editor-fg, white) 10%, var(--panel)); color: var(--editor-fg, #eee); font-weight: 600; border-bottom: 2px solid color-mix(in srgb, var(--editor-fg, white) 24%, var(--panel)); }
   .csv-preview td { color: var(--editor-fg, #ccc); }
   .csv-preview tbody tr:nth-child(even) { background: color-mix(in srgb, var(--editor-fg, white) 4%, transparent); }
+  .csv-row-enter-active { transition: opacity 160ms ease-out, transform 160ms ease-out; }
+  .csv-row-enter-from { opacity: 0; transform: translateY(4px); }
   .csv-preview__empty { margin: 20px; color: var(--editor-gutter, #999); }
   .csv-preview__status { margin: 8px 14px; color: var(--editor-gutter, #999); font: 12px var(--editor-font-family, var(--mono)); }
   .csv-preview__status--error { color: #ff8f8f; }
