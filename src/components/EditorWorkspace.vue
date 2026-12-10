@@ -11,7 +11,7 @@
 -->
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useWorkbenchStore } from '../stores/workbench.js';
 import { useUiStore } from '../stores/ui.js';
 import { injectWorkbench } from '../composables/context.js';
@@ -19,6 +19,7 @@ import EditorTabs from './EditorTabs.vue';
 import ShellPanel from './ShellPanel.vue';
 import TransferOverlay from './TransferOverlay.vue';
 import BinaryPreview from './BinaryPreview.vue';
+import CsvPreview from './CsvPreview.vue';
 import SymbolPeek from './SymbolPeek.vue';
 import { bindingLabel } from '../keybindings.js';
 import { editorThemeVariables } from '../editor/themes.js';
@@ -27,8 +28,11 @@ const store = useWorkbenchStore();
 const ui = useUiStore();
 const ctx = injectWorkbench();
 const shellRef = ref(null);
+const csvSource = ref(false);
 
 const activeDoc = computed(() => store.docs.get(store.activeKey) || null);
+const isCsv = computed(() => /\.csv$/i.test(activeDoc.value?.path || activeDoc.value?.label || ''));
+watch(() => store.activeKey, () => { csvSource.value = false; });
 const keyLabel = (id) => bindingLabel(store.editorSettings, id);
 
 const editorStyle = computed(() => {
@@ -69,9 +73,10 @@ function onSplitterDown(event) {
           id="cm-editor"
           class="codemirror-host"
           aria-label="Python code editor"
-          v-show="!!activeDoc && !activeDoc.binary"
+          v-show="!!activeDoc && !activeDoc.binary && (!isCsv || csvSource)"
         ></div>
         <BinaryPreview v-if="activeDoc?.binary" :bytes="activeDoc.binary" />
+        <CsvPreview v-if="isCsv && !csvSource && !activeDoc?.binary" :content="activeDoc?.content || ''" @edit="csvSource = true" />
         <SymbolPeek />
         <TransferOverlay />
 
