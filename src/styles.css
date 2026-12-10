@@ -1532,7 +1532,7 @@
     cursor: pointer;
   }
 
-  .csv-preview__actions { display: flex; align-items: center; gap: 10px; }
+  .csv-preview__actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
   .csv-preview__page-size { display: flex; align-items: center; gap: 6px; }
   .csv-preview__page-size select { border: 1px solid var(--border, #444); border-radius: 4px; padding: 5px 7px; background: var(--panel); color: var(--editor-fg, #eee); font: inherit; }
 
