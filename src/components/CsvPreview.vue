@@ -1,10 +1,23 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { api, deviceHeaders } from '../lib/api.js';
 
 const props = defineProps({ path: String, deviceId: String });
 const emit = defineEmits(['edit']);
-const pageBytes = ref(8192);
+const PAGE_SIZE_KEY = 'workbench.csvPageSize.v1';
+const PAGE_SIZES = [1024, 2048, 4096, 8192, 16384, 32768];
+function savedPageSize() {
+  try {
+    const value = Number(localStorage.getItem(PAGE_SIZE_KEY));
+    return PAGE_SIZES.includes(value) ? value : 8192;
+  } catch {
+    return 8192;
+  }
+}
+const pageBytes = ref(savedPageSize());
+watch(pageBytes, (value) => {
+  try { localStorage.setItem(PAGE_SIZE_KEY, String(value)); } catch { /* Browser storage may be unavailable. */ }
+});
 const rows = ref([]);
 const size = ref(0);
 const offset = ref(0);
