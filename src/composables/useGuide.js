@@ -150,10 +150,6 @@ export function useGuide(ctx) {
     controller = new AbortController();
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && ui.guide.open) setGuideOpen(false);
-      if (event.key === "F1" && !event.ctrlKey && !event.altKey && !event.metaKey) {
-        event.preventDefault();
-        setGuideOpen(true, guideCursorQuery());
-      }
     }, { signal: controller.signal });
   }
 

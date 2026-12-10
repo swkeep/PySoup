@@ -16,6 +16,7 @@ import { useWorkbenchStore } from '../stores/workbench.js';
 import { useUiStore } from '../stores/ui.js';
 import { injectWorkbench } from '../composables/context.js';
 import { boardAddress } from '../lib/board.js';
+import { bindingFor, eventMatchesBinding } from '../keybindings.js';
 import ShellCommandsDialog from './ShellCommandsDialog.vue';
 
 const store = useWorkbenchStore();
@@ -167,13 +168,13 @@ function historyStep(direction) {
 }
 
 function onKeydown(event) {
-  if (event.key === 'Tab' && !event.shiftKey) {
+  if (eventMatchesBinding(event, bindingFor(store.editorSettings, 'shellComplete'))) {
     event.preventDefault();
     if (!shellSession.value?.sessionId) complete();
-  } else if (event.key === 'ArrowUp') {
+  } else if (eventMatchesBinding(event, bindingFor(store.editorSettings, 'shellHistoryPrevious'))) {
     event.preventDefault();
     historyStep(-1);
-  } else if (event.key === 'ArrowDown') {
+  } else if (eventMatchesBinding(event, bindingFor(store.editorSettings, 'shellHistoryNext'))) {
     event.preventDefault();
     historyStep(1);
   }

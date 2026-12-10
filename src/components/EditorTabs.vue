@@ -15,9 +15,11 @@ import { computed } from 'vue';
 import { useWorkbenchStore } from '../stores/workbench.js';
 import { injectWorkbench } from '../composables/context.js';
 import { deviceAccent, accentAlpha } from '../lib/device-accent.js';
+import { bindingLabel } from '../keybindings.js';
 
 const store = useWorkbenchStore();
 const ctx = injectWorkbench();
+const newFileBinding = () => bindingLabel(store.editorSettings, 'newFile');
 
 const tabs = computed(() => [...store.docs.values()].map((doc) => {
   const device = store.devices.find((item) => item.id === doc.deviceId);
@@ -79,6 +81,6 @@ function close(key) {
         @keydown.stop
       >×</button>
     </div>
-    <button type="button" class="editor-tabs__new-tab" title="New file (Ctrl+N)" aria-label="New file" @click="ctx.tree.newFile()">＋</button>
+    <button type="button" class="editor-tabs__new-tab" :title="`New file (${newFileBinding()})`" aria-label="New file" @click="ctx.tree.newFile()">＋</button>
   </div>
 </template>

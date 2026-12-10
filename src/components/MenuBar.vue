@@ -44,6 +44,11 @@ function labelFor(entry) {
   return typeof entry.label === 'function' ? entry.label() : entry.label;
 }
 
+function keysFor(entry) {
+  const keys = typeof entry.keys === 'function' ? entry.keys() : entry.keys;
+  return typeof keys === 'string' ? keys.replace('Backtick', '`') : keys;
+}
+
 function run(entry) {
   close();
   entry.action();
@@ -93,7 +98,7 @@ onBeforeUnmount(() => {
         <div v-if="entry.rule" class="menu-divider"></div>
         <button v-else @click="run(entry)">
           <span>{{ labelFor(entry) }}</span>
-          <span v-if="entry.keys" class="menu-dropdown__keys">{{ entry.keys }}</span>
+          <span v-if="keysFor(entry)" class="menu-dropdown__keys">{{ keysFor(entry) }}</span>
         </button>
       </template>
     </div>

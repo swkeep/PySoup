@@ -1610,6 +1610,13 @@
     box-shadow: 0 20px 60px rgba(0, 0, 0, .55)
   }
 
+  .settings__card--keybindings {
+    width: min(680px, 100%);
+    max-height: min(88vh, 820px);
+    display: flex;
+    flex-direction: column;
+  }
+
   .settings__head {
     display: flex;
     align-items: center;
@@ -1676,6 +1683,119 @@
     margin-top: 8px;
     color: #888;
     font-size: 11px
+  }
+
+  .settings__tabs {
+    display: flex;
+    gap: 4px;
+    margin: 0 0 12px;
+    padding: 3px;
+    background: #191919;
+    border: 1px solid #303030;
+  }
+
+  .settings__tabs button {
+    padding: 7px 11px;
+    color: #999;
+    font-size: 12px;
+  }
+
+  .settings__tabs button:hover,
+  .settings__tabs .settings__tab--active {
+    color: #e5e5e5;
+    background: #2a2a2a;
+  }
+
+  .settings__keybindings {
+    min-height: 0;
+    overflow: auto;
+    padding-right: 4px;
+  }
+
+  .settings__keybindings-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    color: #999;
+    font-size: 11px;
+  }
+
+  .settings__keybindings-head button {
+    flex: none;
+    padding: 6px 9px;
+    border: 1px solid #414141;
+    color: #c8c8c8;
+    font-size: 11px;
+  }
+
+  .settings__keybindings-head button:hover {
+    color: #fff;
+    background: #2b2b2b;
+  }
+
+  .settings__keybinding-group {
+    margin-top: 12px;
+  }
+
+  .settings__keybinding-group h3 {
+    padding: 6px 0;
+    border-bottom: 1px solid #333;
+    color: #8eafea;
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  .settings__keybinding-row {
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 5px 4px;
+    border-bottom: 1px solid #292929;
+    color: #c9c9c9;
+    font-size: 12px;
+  }
+
+  .settings__keybinding {
+    min-width: 124px;
+    padding: 5px 9px;
+    border: 1px solid #414141;
+    background: #191919;
+    color: #d9d9d9;
+    font: 11px var(--mono);
+    text-align: center;
+  }
+
+  .settings__keybinding:hover,
+  .settings__keybinding--recording {
+    border-color: #668ccf;
+    background: #202a38;
+    color: #cde0ff;
+  }
+
+  .settings__keybinding-error {
+    margin-top: 10px;
+    color: #f08a84;
+    font-size: 11px;
+  }
+
+  @media (max-width: 560px) {
+    .settings__keybindings-head {
+      align-items: flex-start;
+    }
+
+    .settings__keybinding-row {
+      align-items: flex-start;
+    }
+
+    .settings__keybinding {
+      min-width: 100px;
+    }
   }
 
   /* autocomplete popup */

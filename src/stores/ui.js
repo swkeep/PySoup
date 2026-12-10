@@ -63,6 +63,7 @@ export const useUiStore = defineStore("ui", {
     },
 
     editorSettingsOpen: false,
+    editorSettingsSection: "editor",
     compileBusy: false,
     focusShellNonce: 0,
     modal: null,

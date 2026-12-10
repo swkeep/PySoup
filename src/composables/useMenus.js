@@ -10,9 +10,11 @@
 
 // Menubar entries and global keyboard shortcuts. MenuBar.vue renders the
 // dropdown; nothing here touches the DOM except the keydown listener.
-import { undo, redo, selectAll } from "@codemirror/commands";
+import { undo, redo, selectAll, indentLess, indentMore } from "@codemirror/commands";
+import { acceptCompletion, startCompletion } from "@codemirror/autocomplete";
 import { openEmulator } from "../emulator.js";
 import { useUiStore } from "../stores/ui.js";
+import { bindingFor, bindingLabel, eventMatchesBinding, KEYBINDINGS } from "../keybindings.js";
 
 export function useMenus(ctx) {
   const { store } = ctx;
@@ -26,27 +28,14 @@ Serial shell: variables persist on the board between submissions.`);
   }
 
   function shortcuts() {
-    ctx.shell.shellWrite("note", `Shortcuts
-F5            Run the current script on the board
-Ctrl+Shift+Enter Run selected code on the board
-F1            Open the MicroPython Guide for the name at the cursor
-Shift+F5      Interrupt the board
-Ctrl+S        Save to the ESP32
-Ctrl+N        New file on the ESP32
-Ctrl+Backtick Toggle the Shell
-Ctrl+Alt+V    Show / hide the Variables panel
-Ctrl+Alt+E    Open the MicroPython simulator
-Ctrl+Shift+F5 Restart shell / soft-reboot ESP32
-Ctrl+Space    Autocomplete at the cursor
-Tab           Insert the selected completion
-Shell Tab     Complete board object attributes
-Ctrl+Z / Y    Undo / redo`);
+    ui.editorSettingsSection = "keybindings";
+    ui.editorSettingsOpen = true;
   }
 
   const items = {
     file: [
-      { label: "New file", keys: "Ctrl+N", action: () => ctx.tree.newFile() },
-      { label: "Save", keys: "Ctrl+S", action: () => ctx.tree.save() },
+      { label: "New file", keys: () => bindingLabel(store.editorSettings, "newFile"), action: () => ctx.tree.newFile() },
+      { label: "Save", keys: () => bindingLabel(store.editorSettings, "save"), action: () => ctx.tree.save() },
       {
         label: "Download a copy",
         action: () => {
@@ -61,19 +50,19 @@ Ctrl+Z / Y    Undo / redo`);
       { label: "Refresh serial ports", action: () => ctx.board.refreshPorts() },
     ],
     edit: [
-      { label: "Undo", keys: "Ctrl+Z", action: () => store.view && undo(store.view) },
-      { label: "Redo", keys: "Ctrl+Y", action: () => store.view && redo(store.view) },
+      { label: "Undo", keys: () => bindingLabel(store.editorSettings, "undo"), action: () => store.view && undo(store.view) },
+      { label: "Redo", keys: () => bindingLabel(store.editorSettings, "redo"), action: () => store.view && redo(store.view) },
       { rule: true },
-      { label: "Select all", keys: "Ctrl+A", action: () => store.view && selectAll(store.view) },
-      { label: "Focus Shell", keys: "Ctrl+`", action: () => { ui.focusShellNonce += 1; } },
+      { label: "Select all", keys: () => bindingLabel(store.editorSettings, "selectAll"), action: () => store.view && selectAll(store.view) },
+      { label: "Focus Shell", action: () => { ui.focusShellNonce += 1; } },
     ],
     view: [
-      { label: "Editor settings…", action: () => { ui.editorSettingsOpen = true; } },
+      { label: "Editor settings…", action: () => { ui.editorSettingsSection = "editor"; ui.editorSettingsOpen = true; } },
       { rule: true },
-      { label: "Toggle Shell", keys: "Ctrl+`", action: () => ctx.layout.toggleShell() },
+      { label: "Toggle Shell", keys: () => bindingLabel(store.editorSettings, "toggleShell"), action: () => ctx.layout.toggleShell() },
       {
         label: () => (store.variablesVisible ? "Hide Variables panel" : "Show Variables panel"),
-        keys: "Ctrl+Alt+V",
+        keys: () => bindingLabel(store.editorSettings, "toggleVariables"),
         action: () => ctx.layout.toggleVariables(),
       },
       { label: "ESP32 device stats", action: () => ctx.board.setStatsOpen(true) },
@@ -83,58 +72,66 @@ Ctrl+Z / Y    Undo / redo`);
       { label: "Clear Shell", action: () => ctx.shell.shellClear() },
     ],
     run: [
-      { label: "Run current script", keys: "F5", action: () => ctx.board.runScript() },
-      { label: "Run selected code", keys: "Ctrl+Shift+Enter", action: () => ctx.board.runScript(true) },
-      { label: "Stop / restart backend", keys: "Shift+F5", action: () => ctx.board.stopRun() },
+      { label: "Run current script", keys: () => bindingLabel(store.editorSettings, "run"), action: () => ctx.board.runScript() },
+      { label: "Run selected code", keys: () => bindingLabel(store.editorSettings, "runSelection"), action: () => ctx.board.runScript(true) },
+      { label: "Stop / restart backend", keys: () => bindingLabel(store.editorSettings, "stop"), action: () => ctx.board.stopRun() },
       { rule: true },
       { label: "ESP32 tools", action: () => ctx.board.openDeveloperTools() },
-      { label: "MicroPython simulator", keys: "Ctrl+Alt+E", action: () => openEmulator() },
-      { label: "Restart shell / soft-reboot board", action: () => ctx.board.restartShell() },
+      { label: "MicroPython simulator", keys: () => bindingLabel(store.editorSettings, "openSimulator"), action: () => openEmulator() },
+      { label: "Restart shell / soft-reboot board", keys: () => bindingLabel(store.editorSettings, "restart"), action: () => ctx.board.restartShell() },
     ],
     help: [
-      { label: "MicroPython Guide", keys: "F1", action: () => ctx.guide.toggleGuide() },
+      { label: "MicroPython Guide", keys: () => bindingLabel(store.editorSettings, "openGuide"), action: () => ctx.guide.toggleGuide() },
       { label: "Keyboard shortcuts", action: shortcuts },
       { label: "About PySoup", action: about },
     ],
   };
 
   function handleShortcut(event) {
-    const mod = event.ctrlKey || event.metaKey;
-    if (mod && event.shiftKey && event.key === "Enter" && store.view?.hasFocus) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("[data-keybinding-capture]")) return;
+    const isTextInput = !!target?.closest("input, textarea, select");
+    const editorFocused = !!store.view?.hasFocus;
+
+    const actions = {
+      run: () => ctx.board.runScript(false),
+      runSelection: () => ctx.board.runScript(true),
+      stop: () => ctx.board.stopRun(),
+      restart: () => ctx.board.restartShell(),
+      save: () => ctx.tree.save(),
+      newFile: () => ctx.tree.newFile(),
+      toggleShell: () => ctx.layout.toggleShell(),
+      toggleVariables: () => ctx.layout.toggleVariables(),
+      toggleSidebar: () => store.toggleSidebar(),
+      openSimulator: () => openEmulator(),
+      openGuide: () => ctx.guide.toggleGuide(),
+      autocomplete: () => store.view && startCompletion(store.view),
+      acceptCompletion: () => store.view && (acceptCompletion(store.view) || indentMore(store.view)),
+      outdent: () => store.view && indentLess(store.view),
+      undo: () => store.view && undo(store.view),
+      redo: () => store.view && redo(store.view),
+      selectAll: () => store.view && selectAll(store.view),
+      definition: () => ctx.editor.navigateSymbol("definition"),
+      references: () => ctx.editor.navigateSymbol("references"),
+    };
+
+    for (const definition of KEYBINDINGS) {
+      if (definition.scope === "shell") continue;
+      if (definition.scope === "editor" && !editorFocused) continue;
+      if (isTextInput && !editorFocused && !["run", "stop", "restart"].includes(definition.id)) continue;
+      if (!eventMatchesBinding(event, bindingFor(store.editorSettings, definition.id))) continue;
+      const handled = actions[definition.id]?.();
+      if (handled === false) continue;
       event.preventDefault();
-      ctx.board.runScript(true);
+      event.stopImmediatePropagation();
       return;
-    }
-    if (event.key === "F5") {
-      event.preventDefault();
-      if (mod && event.shiftKey) ctx.board.restartShell();
-      else event.shiftKey ? ctx.board.stopRun() : ctx.board.runScript(false);
-      return;
-    }
-    if (!mod) return;
-    const key = event.key.toLowerCase();
-    if (key === "v" && event.altKey) {
-      event.preventDefault();
-      ctx.layout.toggleVariables();
-    } else if (key === "s") {
-      event.preventDefault();
-      ctx.tree.save();
-    } else if (key === "n") {
-      event.preventDefault();
-      ctx.tree.newFile();
-    } else if (key === "`") {
-      event.preventDefault();
-      ctx.layout.toggleShell();
-    } else if (key === "b" && !event.altKey && !event.shiftKey) {
-      event.preventDefault();
-      store.toggleSidebar();
     }
   }
 
   function mount() {
     controller?.abort();
     controller = new AbortController();
-    document.addEventListener("keydown", handleShortcut, { signal: controller.signal });
+    document.addEventListener("keydown", handleShortcut, { capture: true, signal: controller.signal });
   }
 
   function dispose() {

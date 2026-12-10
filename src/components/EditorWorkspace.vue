@@ -20,6 +20,7 @@ import ShellPanel from './ShellPanel.vue';
 import TransferOverlay from './TransferOverlay.vue';
 import BinaryPreview from './BinaryPreview.vue';
 import SymbolPeek from './SymbolPeek.vue';
+import { bindingLabel } from '../keybindings.js';
 
 const store = useWorkbenchStore();
 const ui = useUiStore();
@@ -27,6 +28,7 @@ const ctx = injectWorkbench();
 const shellRef = ref(null);
 
 const activeDoc = computed(() => store.docs.get(store.activeKey) || null);
+const keyLabel = (id) => bindingLabel(store.editorSettings, id);
 
 const editorStyle = computed(() => {
   const { fontFamily, fontSize, theme } = store.editorSettings;
@@ -91,7 +93,7 @@ function onSplitterDown(event) {
               MicroPython guide
             </button>
           </div>
-          <span class="welcome__hint"><kbd>Ctrl</kbd>+<kbd>N</kbd> new file <span>·</span> <kbd>F1</kbd> docs</span>
+          <span class="welcome__hint"><kbd>{{ keyLabel('newFile') }}</kbd> new file <span>·</span> <kbd>{{ keyLabel('openGuide') }}</kbd> docs</span>
         </div>
       </div>
 

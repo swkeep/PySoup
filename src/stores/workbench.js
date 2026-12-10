@@ -18,6 +18,7 @@ const editorDefaults = {
   fontFamily: '"JetBrains Mono", "Fira Code", Consolas, monospace',
   fontSize: 15,
   theme: "dark",
+  keybindings: {},
 };
 
 let emulatorLineSeq = 0;

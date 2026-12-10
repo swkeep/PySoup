@@ -18,11 +18,13 @@ import { injectWorkbench } from '../composables/context.js';
 import { boardAddress } from '../lib/board.js';
 import { fileExtension } from '../lib/files.js';
 import { setEmulatorOpen } from '../emulator.js';
+import { bindingLabel } from '../keybindings.js';
 import MenuBar from './MenuBar.vue';
 
 const store = useWorkbenchStore();
 const ui = useUiStore();
 const ctx = injectWorkbench();
+const keyLabel = (id) => bindingLabel(store.editorSettings, id);
 
 const activeDoc = computed(() => store.docs.get(store.activeKey) || null);
 const compileVisible = computed(() => !!activeDoc.value
@@ -101,8 +103,8 @@ const disconnectTitle = computed(() => (programActive.value
         <button
           class="icon icon--play"
           id="btn-run"
-          title="Run the full current file, including unsaved changes (F5)"
-          aria-label="Run the full current file (F5)"
+          :title="`Run the full current file, including unsaved changes (${keyLabel('run')})`"
+          :aria-label="`Run the full current file (${keyLabel('run')})`"
           :disabled="store.running || !store.activeKey"
           @click="ctx.board.runScript()"
         >
@@ -111,7 +113,7 @@ const disconnectTitle = computed(() => (programActive.value
         <button
           class="icon icon--stop"
           id="btn-stop"
-          title="Stop execution (Shift+F5)"
+          :title="`Stop execution (${keyLabel('stop')})`"
           :disabled="!store.running && !store.anyShellRunning"
           @click="ctx.board.stopRun"
         >
@@ -146,8 +148,8 @@ const disconnectTitle = computed(() => (programActive.value
           class="icon"
           id="btn-guide"
           type="button"
-          title="Open Guide (F1)"
-          aria-label="Open Guide (F1)"
+          :title="`Open Guide (${keyLabel('openGuide')})`"
+          :aria-label="`Open Guide (${keyLabel('openGuide')})`"
           :aria-expanded="ui.guide.open"
           @click="ctx.guide.toggleGuide"
         >
@@ -157,7 +159,7 @@ const disconnectTitle = computed(() => (programActive.value
           class="icon"
           id="btn-emu"
           type="button"
-          title="MicroPython simulator (Ctrl+Alt+E)"
+          :title="`MicroPython simulator (${keyLabel('openSimulator')})`"
           aria-label="Open MicroPython simulator"
           :aria-expanded="store.emulator.open"
           :class="{ 'icon--active': store.emulator.open }"
@@ -168,7 +170,7 @@ const disconnectTitle = computed(() => (programActive.value
         <button
           class="icon"
           id="btn-restart"
-          title="Restart the Python shell / soft-reboot the board (Ctrl+Shift+F5)"
+          :title="`Restart the Python shell / soft-reboot the board (${keyLabel('restart')})`"
           @click="ctx.board.restartShell"
         >
           <i class="pi pi-replay" aria-hidden="true"></i>

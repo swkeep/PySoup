@@ -14,14 +14,13 @@
 import { EditorState } from "@codemirror/state";
 import { watch } from "vue";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection, hoverTooltip } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { python } from "@codemirror/lang-python";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import {
   autocompletion,
   completionKeymap,
-  acceptCompletion,
   closeBrackets,
   closeBracketsKeymap,
 } from "@codemirror/autocomplete";
@@ -392,17 +391,15 @@ export function useEditor(ctx) {
       highlightActiveLine(),
       drawSelection(),
       keymap.of([
-        ...completionKeymap.filter((binding) => binding.key !== "Enter"),
+        ...completionKeymap.filter((binding) => binding.key !== "Enter" && binding.key !== "Ctrl-Space"
+          && !["Alt-`", "Alt-i"].includes(binding.mac)),
         ...closeBracketsKeymap,
         ...lintKeymap,
         ...searchKeymap,
-        ...historyKeymap,
-        { key: "Tab", run: acceptCompletion },
-        { key: "F12", run: () => navigateSymbol("definition") },
-        { key: "Shift-F12", run: () => navigateSymbol("references") },
+        ...historyKeymap.filter((binding) => !["Mod-z", "Mod-y", "Ctrl-Shift-z"].includes(binding.key)
+          && binding.linux !== "Ctrl-Shift-z"),
+        ...defaultKeymap.filter((binding) => binding.key !== "Mod-a"),
         ...foldKeymap,
-        ...defaultKeymap,
-        indentWithTab,
       ]),
       autocompletion({
         override: [pythonCompletions],
@@ -641,6 +638,10 @@ export function useEditor(ctx) {
       if (stored && typeof stored === "object") store.editorSettings = { ...store.editorSettings, ...stored };
     } catch {
       // Settings remain available for this session.
+    }
+    if (!store.editorSettings.keybindings || typeof store.editorSettings.keybindings !== "object"
+        || Array.isArray(store.editorSettings.keybindings)) {
+      store.editorSettings.keybindings = {};
     }
     const restored = restoreDrafts();
     stopDraftWatch = watch(
