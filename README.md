@@ -93,10 +93,12 @@ other MCP clients list, read, create and update UTF-8 source, config and
 documentation files. Updates need the SHA-256 from the preceding read, so an
 agent can't quietly overwrite a file that changed under it. Agents can run the
 allowlisted `build`, `delta-tests` and `python-syntax` checks and receive their
-output. With the local workbench running and an ESP32 connected, an agent can
-start MicroPython code with `start_board_run`, poll its output with
-`get_board_run`, and interrupt it with `stop_board_run`. Board runs can last up
-to five minutes. 
+output. With the local workbench running, `list_boards` discovers every
+connected ESP32 and its `device_id`. Use `list_board_files`, `read_board_file`
+and `write_board_file` with that ID to inspect and edit files on each board;
+updates require the hash returned by the read. `start_board_run` also accepts a
+`device_id`, and its output can be polled with `get_board_run` or interrupted
+with `stop_board_run`. Board runs can last up to five minutes.
 
 ```bash
 python -m pip install -r requirements-agent.txt

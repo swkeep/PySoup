@@ -22,6 +22,7 @@ import uuid
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from urllib.parse import urlencode
 
 from mcp.server import MCPServer
 
@@ -231,16 +232,21 @@ def run_project_check(check: str) -> str:
         return json.dumps({"check": check, "status": "failed", "error": str(exc)}, ensure_ascii=False)
 
 
-def _workbench_request(path: str, method="GET", body=None, timeout=8) -> dict:
+def _workbench_request(path: str, method="GET", body=None, timeout=8, device_id="", query=None) -> dict:
     config = json.loads((ROOT / "shared" / "config.json").read_text(encoding="utf-8"))
     server = config.get("server", {})
     host = str(server.get("host", "127.0.0.1"))
     if host not in {"127.0.0.1", "localhost", "::1"}:
         raise RuntimeError("AI board controls are limited to the local PySoup server.")
     url_host = "[::1]" if host == "::1" else host
+    if query:
+        path += "?" + urlencode(query)
     url = "http://%s:%d%s" % (url_host, int(server.get("port", 3000)), path)
     payload = None if body is None else json.dumps(body).encode("utf-8")
-    request = Request(url, data=payload, method=method, headers={"Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if device_id:
+        headers["x-device-id"] = device_id
+    request = Request(url, data=payload, method=method, headers=headers)
     try:
         with urlopen(request, timeout=timeout) as response:
             result = json.loads(response.read().decode("utf-8"))
@@ -257,13 +263,59 @@ def _workbench_request(path: str, method="GET", body=None, timeout=8) -> dict:
     return result
 
 
-def _run_board_code(run_id: str, code: str, timeout_seconds: int) -> None:
+@mcp.tool()
+def list_boards() -> str:
+    """Discover all connected ESP32 boards. Returns each board's stable device_id, transport, address, and connection details."""
+    status = _workbench_request("/api/status")
+    return json.dumps({"active_device_id": status.get("active_device_id", ""),
+                       "boards": status.get("devices", [])}, ensure_ascii=False)
+
+
+@mcp.tool()
+def list_board_files(device_id: str, path: str = "/") -> str:
+    """List files and directories on a specific connected board (for example, path='/')."""
+    if not device_id:
+        raise ValueError("Provide a device_id from list_boards.")
+    result = _workbench_request("/api/files", device_id=device_id, query={"path": path})
+    return json.dumps(result, ensure_ascii=False)
+
+
+@mcp.tool()
+def read_board_file(device_id: str, path: str) -> str:
+    """Read a UTF-8 text file from a specific board; returns SHA-256 for write_board_file."""
+    result = _workbench_request("/api/file", device_id=device_id, query={"path": path, "fresh": "1"})
+    content = result.get("content")
+    if not isinstance(content, str):
+        raise RuntimeError("Board file did not return text content.")
+    data = content.encode("utf-8")
+    if len(data) > MAX_TEXT_BYTES:
+        raise ValueError("Board file exceeds the 2 MiB text-file limit.")
+    return json.dumps({"device_id": device_id, "path": result.get("path", path),
+                       "content": content, "sha256": digest(data)}, ensure_ascii=False)
+
+
+@mcp.tool()
+def write_board_file(device_id: str, path: str, content: str, expected_sha256: str) -> str:
+    """Update a UTF-8 text file on a specific board if its current SHA-256 matches read_board_file output."""
+    if len(content.encode("utf-8")) > MAX_TEXT_BYTES:
+        raise ValueError("Board file exceeds the 2 MiB text-file limit.")
+    current = _workbench_request("/api/file", device_id=device_id,
+                                 query={"path": path, "fresh": "1"}).get("content")
+    if not isinstance(current, str) or digest(current.encode("utf-8")) != expected_sha256:
+        raise ValueError("Board file changed since it was read. Read it again before updating.")
+    result = _workbench_request("/api/file", "PUT", {"path": path, "content": content}, device_id=device_id)
+    return json.dumps({"device_id": device_id, "path": result.get("saved", path),
+                       "sha256": digest(content.encode("utf-8"))}, ensure_ascii=False)
+
+
+def _run_board_code(run_id: str, device_id: str, code: str, timeout_seconds: int) -> None:
     try:
         result = _workbench_request(
             "/api/run",
             "POST",
             {"code": code, "timeout": timeout_seconds},
             timeout=timeout_seconds + 10,
+            device_id=device_id,
         )
         # The workbench attaches a snapshot of every board global, which can
         # include saved Wi-Fi credentials. MCP run output should expose only
@@ -287,8 +339,8 @@ def _run_board_code(run_id: str, code: str, timeout_seconds: int) -> None:
 
 
 @mcp.tool()
-def start_board_run(code: str, timeout_seconds: int = 300) -> str:
-    """Execute the supplied MicroPython code on the connected ESP32, with its hardware and filesystem access. Returns a run_id to poll with get_board_run or interrupt with stop_board_run."""
+def start_board_run(code: str, device_id: str = "", timeout_seconds: int = 300) -> str:
+    """Execute MicroPython code on a selected connected ESP32. Use a device_id from list_boards; omitted means the active board. Returns a run_id to poll or stop."""
     if not isinstance(code, str) or not code.strip():
         raise ValueError("Provide non-empty MicroPython code.")
     if len(code.encode("utf-8")) > MAX_TEXT_BYTES:
@@ -298,7 +350,9 @@ def start_board_run(code: str, timeout_seconds: int = 300) -> str:
     except (TypeError, ValueError):
         timeout_seconds = MAX_BOARD_SECONDS
     status = _workbench_request("/api/status")
-    if not status.get("device", {}).get("connected"):
+    if not device_id:
+        device_id = status.get("active_device_id", "")
+    if not any(board.get("id") == device_id and board.get("connected") for board in status.get("devices", [])):
         raise RuntimeError("Connect an ESP32 in PySoup before running board code.")
     with _board_run_lock:
         if any(job["status"] == "running" for job in _board_runs.values()):
@@ -306,6 +360,7 @@ def start_board_run(code: str, timeout_seconds: int = 300) -> str:
         run_id = "board-" + uuid.uuid4().hex
         _board_runs[run_id] = {
             "run_id": run_id,
+            "device_id": device_id,
             "status": "running",
             "started": time.monotonic(),
             "result": None,
@@ -313,7 +368,7 @@ def start_board_run(code: str, timeout_seconds: int = 300) -> str:
         }
         worker = threading.Thread(
             target=_run_board_code,
-            args=(run_id, code, timeout_seconds),
+            args=(run_id, device_id, code, timeout_seconds),
             name="agent-board-" + run_id[-8:],
             daemon=True,
         )
@@ -351,7 +406,7 @@ def stop_board_run(run_id: str) -> str:
             return json.dumps({"run_id": run_id, "status": job["status"], "result": job["result"]}, ensure_ascii=False)
         job["stop_requested"] = True
     try:
-        stopped = _workbench_request("/api/stop", "POST", {}, timeout=8)
+        stopped = _workbench_request("/api/stop", "POST", {}, timeout=8, device_id=job["device_id"])
     except Exception:
         with _board_run_lock:
             job["stop_requested"] = False
