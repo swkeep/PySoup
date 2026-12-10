@@ -14,7 +14,7 @@
 import { EditorState } from "@codemirror/state";
 import { watch } from "vue";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection, hoverTooltip } from "@codemirror/view";
-import { defaultKeymap, history, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { python } from "@codemirror/lang-python";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
@@ -48,6 +48,7 @@ export function useEditor(ctx) {
   let draftSaveTimer = null;
   let stopDraftWatch = null;
   const persistedTabs = new Map();
+  const documentViews = new Map();
 
   function persistDrafts() {
     clearTimeout(draftSaveTimer);
@@ -361,6 +362,15 @@ export function useEditor(ctx) {
   function buildView(doc) {
     const host = editorHost();
     if (!host) return;
+    for (const [key, entry] of documentViews) entry.host.hidden = key !== doc.key;
+    const existing = documentViews.get(doc.key);
+    if (existing) {
+      store.setEditorView(existing.view);
+      existing.view.focus();
+      updateCursor(existing.view.state);
+      existing.view.requestMeasure();
+      return;
+    }
     const isPythonFile = (doc.path || doc.label || "").toLowerCase().endsWith(".py");
     const extensions = [
       history(),
@@ -386,6 +396,7 @@ export function useEditor(ctx) {
         ...closeBracketsKeymap,
         ...lintKeymap,
         ...searchKeymap,
+        ...historyKeymap,
         { key: "Tab", run: acceptCompletion },
         { key: "F12", run: () => navigateSymbol("definition") },
         { key: "Shift-F12", run: () => navigateSymbol("references") },
@@ -438,13 +449,26 @@ export function useEditor(ctx) {
       }),
     ];
 
-    if (store.view) store.view.destroy();
-    store.setEditorView(new EditorView({
+    const viewHost = document.createElement("div");
+    viewHost.className = "codemirror-document";
+    viewHost.dataset.documentKey = doc.key;
+    host.append(viewHost);
+    const view = new EditorView({
       state: EditorState.create({ doc: doc.content, extensions }),
-      parent: host,
-    }));
-    store.view.focus();
-    updateCursor(store.view.state);
+      parent: viewHost,
+    });
+    documentViews.set(doc.key, { host: viewHost, view });
+    store.setEditorView(view);
+    view.focus();
+    updateCursor(view.state);
+  }
+
+  function destroyDocumentView(key) {
+    const entry = documentViews.get(key);
+    if (!entry) return;
+    entry.view.destroy();
+    entry.host.remove();
+    documentViews.delete(key);
   }
 
   async function activate(key) {
@@ -457,9 +481,9 @@ export function useEditor(ctx) {
     store.activeKey = key;
     if (doc.binary) {
       if (store.view) {
-        store.view.destroy();
         store.setEditorView(null);
       }
+      for (const entry of documentViews.values()) entry.host.hidden = true;
     } else {
       buildView(doc);
     }
@@ -470,9 +494,9 @@ export function useEditor(ctx) {
 
   function clearEditor() {
     if (store.view) {
-      store.view.destroy();
       store.setEditorView(null);
     }
+    for (const entry of documentViews.values()) entry.host.hidden = true;
     ui.status.file = "no file open";
     ui.status.cursor = "Ln 1, Col 1";
   }
@@ -480,6 +504,7 @@ export function useEditor(ctx) {
   function closeDoc(key) {
     const doc = store.docs.get(key);
     if (doc && isDirty(doc) && !confirm(`Discard unsaved changes in ${doc.label}?`)) return;
+    destroyDocumentView(key);
     store.docs.delete(key);
     ui.issuesByDoc.delete(key);
     persistedTabs.delete(key);
@@ -494,6 +519,7 @@ export function useEditor(ctx) {
   }
 
   function closeAllDocs() {
+    for (const key of [...documentViews.keys()]) destroyDocumentView(key);
     store.docs.clear();
     ui.issuesByDoc.clear();
     persistedTabs.clear();
@@ -631,10 +657,8 @@ export function useEditor(ctx) {
     stopDraftWatch?.();
     stopDraftWatch = null;
     store.attributeCache.clear();
-    if (store.view) {
-      store.view.destroy();
-      store.setEditorView(null);
-    }
+    for (const key of [...documentViews.keys()]) destroyDocumentView(key);
+    store.setEditorView(null);
   }
 
   return {

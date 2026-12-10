@@ -1460,6 +1460,16 @@
     z-index: 2
   }
 
+  .codemirror-document {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .codemirror-document[hidden] {
+    display: none;
+  }
+
   .preview-pane {
     position: absolute;
     inset: 0;
