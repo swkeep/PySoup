@@ -4336,3 +4336,115 @@
     background: #e8e8e8;
     color: #202127;
   }
+
+  .simulator-run-menu {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+  }
+
+  .simulator-run-menu__trigger {
+    color: #9bc7ff;
+    background: #1d2b3d;
+    border: 1px solid #2b4564;
+    border-radius: 4px 0 0 4px;
+  }
+
+  .simulator-run-menu__options {
+    position: relative;
+  }
+
+  .simulator-run-menu__options > summary {
+    display: grid;
+    width: 27px;
+    height: 28px;
+    place-items: center;
+    color: #9bc7ff;
+    background: #1d2b3d;
+    border: 1px solid #2b4564;
+    border-left: 0;
+    border-radius: 0 4px 4px 0;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .simulator-run-menu__options > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .simulator-run-menu__options > summary:hover,
+  .simulator-run-menu__options[open] > summary {
+    background: #263b53;
+  }
+
+  .simulator-run-menu__popover {
+    position: absolute;
+    z-index: 80;
+    top: calc(100% + 7px);
+    right: 0;
+    width: 248px;
+    padding: 5px;
+    color: #dedede;
+    background: #252526;
+    border: 1px solid #3d3d3d;
+    border-radius: 6px;
+    box-shadow: 0 8px 24px #0005;
+  }
+
+  .simulator-run-menu__popover button {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 9px;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .simulator-run-menu__popover button:hover:not(:disabled) {
+    background: #343435;
+  }
+
+  .simulator-run-menu__popover button:disabled {
+    opacity: .45;
+    cursor: default;
+  }
+
+  .simulator-run-menu__popover p {
+    margin: 4px 8px 5px;
+    color: #a3a3a3;
+    font-size: 11px;
+  }
+
+  .app[data-ide-theme="vscode-light"] .simulator-run-menu__trigger,
+  .app[data-ide-theme="vscode-light"] .simulator-run-menu__options > summary {
+    color: #005a9e;
+    background: #e8f2fc;
+    border-color: #b8cfe4;
+  }
+
+  .app[data-ide-theme="vscode-light"] .simulator-run-menu__trigger:hover,
+  .app[data-ide-theme="vscode-light"] .simulator-run-menu__options > summary:hover,
+  .app[data-ide-theme="vscode-light"] .simulator-run-menu__options[open] > summary {
+    background: #d8eafa;
+  }
+
+  .app[data-ide-theme="vscode-light"] .simulator-run-menu__popover {
+    color: #303030;
+    background: #ffffff;
+    border-color: #d4d4d4;
+    box-shadow: 0 8px 24px #0002;
+  }
+
+  .app[data-ide-theme="vscode-light"] .simulator-run-menu__popover button:hover:not(:disabled) {
+    background: #f0f0f0;
+  }
+
+  .app[data-ide-theme="vscode-light"] .simulator-run-menu__popover p {
+    color: #666666;
+  }

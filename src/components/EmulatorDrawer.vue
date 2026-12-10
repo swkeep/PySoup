@@ -16,11 +16,9 @@ import { useWorkbenchStore } from '../stores/workbench.js';
 import {
   clearEmulatorConsole,
   pressEmulatorKey,
-  runEmulator,
   setEmulatorAdc,
   setEmulatorOpen,
   stopEmulator,
-  syncEmulator,
 } from '../emulator.js';
 
 const store = useWorkbenchStore();
@@ -186,7 +184,6 @@ onBeforeUnmount(() => clearTimeout(hideTimer));
       >{{ line.text + '\n' }}</span></pre>
     </div>
     <div class="emulator__foot">
-      <button class="emulator__button" id="btn-emu-run" type="button" :disabled="store.emulator.running" @click="runEmulator">Run</button>
       <button
         class="emulator__button emulator__button--ghost"
         id="btn-emu-stop"
@@ -194,8 +191,7 @@ onBeforeUnmount(() => clearTimeout(hideTimer));
         :disabled="!store.emulator.running || store.emulator.stopping"
         @click="stopEmulator"
       >Stop</button>
-      <button class="emulator__button emulator__button--ghost" id="btn-emu-sync" type="button" title="Load the current editor buffer" @click="syncEmulator">Sync editor</button>
-      <span class="emulator__hint">Runs the active editor file locally in WebAssembly.</span>
+      <span class="emulator__hint">Run the file or selection from the editor toolbar.</span>
     </div>
   </section>
 </template>

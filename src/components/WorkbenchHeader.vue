@@ -11,19 +11,20 @@
 -->
 
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useWorkbenchStore } from '../stores/workbench.js';
 import { useUiStore } from '../stores/ui.js';
 import { injectWorkbench } from '../composables/context.js';
 import { boardAddress } from '../lib/board.js';
 import { fileExtension } from '../lib/files.js';
-import { setEmulatorOpen } from '../emulator.js';
+import { runEmulator, setEmulatorOpen } from '../emulator.js';
 import { bindingLabel } from '../keybindings.js';
 import MenuBar from './MenuBar.vue';
 
 const store = useWorkbenchStore();
 const ui = useUiStore();
 const ctx = injectWorkbench();
+const simulatorMenu = ref(null);
 const keyLabel = (id) => bindingLabel(store.editorSettings, id);
 
 const activeDoc = computed(() => store.docs.get(store.activeKey) || null);
@@ -34,6 +35,23 @@ const programActive = computed(() => (store.running && store.runningDeviceId ===
   || store.shellRunningOn(store.activeDeviceId));
 const switching = computed(() => store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0);
 const runState = computed(() => (store.running ? 'Running…' : 'Ready'));
+const editorSelection = () => store.view?.state.selection.main || null;
+const editorCode = () => store.view?.state.doc.toString() ?? activeDoc.value?.content ?? '';
+const runInSimulator = (selectionOnly = null) => {
+  if (store.emulator.running || !activeDoc.value) return;
+  const view = store.view;
+  const selection = editorSelection();
+  const runSelection = selectionOnly === null ? !!selection && !selection.empty : selectionOnly;
+  if (runSelection && (!selection || selection.empty)) return;
+  const code = runSelection && selection
+    ? view.state.sliceDoc(selection.from, selection.to)
+    : editorCode();
+  const label = runSelection ? `${activeDoc.value.label} (selection)` : activeDoc.value.label;
+  setEmulatorOpen(true);
+  runEmulator(code, label);
+  const options = simulatorMenu.value?.querySelector('details');
+  if (options) options.open = false;
+};
 
 const connectionLabel = computed(() => (store.deviceConnected
   ? `${store.deviceTransport === 'webrepl' ? 'Wi-Fi' : 'USB'} · ${boardAddress(store.devicePort, store.deviceTransport) || store.devicePort}`
@@ -110,6 +128,33 @@ const disconnectTitle = computed(() => (programActive.value
         >
           <i class="pi pi-play" aria-hidden="true"></i>
         </button>
+        <div class="simulator-run-menu" ref="simulatorMenu">
+          <button
+            class="icon simulator-run-menu__trigger"
+            id="btn-run-simulator"
+            type="button"
+            title="Run selected code in the MicroPython simulator, or the full file when nothing is selected"
+            aria-label="Run selected code in the simulator, or the full file when nothing is selected"
+            :disabled="store.emulator.running || !activeDoc"
+            @click="runInSimulator()"
+          >
+            <i class="pi pi-desktop" aria-hidden="true"></i>
+          </button>
+          <details class="simulator-run-menu__options">
+            <summary class="icon" title="Choose simulator run target" aria-label="Choose simulator run target">
+              <i class="pi pi-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <div class="simulator-run-menu__popover">
+              <button type="button" :disabled="store.emulator.running || !activeDoc" @click="runInSimulator(false)">
+                <i class="pi pi-file" aria-hidden="true"></i><span>Run file in simulator</span>
+              </button>
+              <button type="button" :disabled="store.emulator.running || !activeDoc" @click="runInSimulator(true)">
+                <i class="pi pi-highlighter" aria-hidden="true"></i><span>Run selection in simulator</span>
+              </button>
+              <p>Select code in the editor to enable selection runs.</p>
+            </div>
+          </details>
+        </div>
         <button
           class="icon icon--stop"
           id="btn-stop"

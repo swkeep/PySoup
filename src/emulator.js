@@ -171,9 +171,14 @@ function markEditorChanged() {
   workbenchStore.emulator.stale = true;
 }
 
-export function runEmulator() {
+export function runEmulator(codeOverride, labelOverride) {
   if (workbenchStore.emulator.running) return;
-  const code = syncFromEditor();
+  const code = codeOverride === undefined ? syncFromEditor() : String(codeOverride ?? "");
+  if (codeOverride !== undefined) {
+    workbenchStore.emulator.syncedLabel = labelOverride || getActiveLabel() || "main.py";
+    workbenchStore.emulator.syncedLines = code ? code.split("\n").length : 0;
+    workbenchStore.emulator.stale = false;
+  }
   if (!code.trim()) {
     clearConsole();
     log("note", "Open a Python file in the editor first.");
@@ -203,11 +208,6 @@ export function stopEmulator() {
     log("note", "Stopped (interpreter restarted).");
     finishRun("Stopped");
   }, 300);
-}
-
-export function syncEmulator() {
-  syncFromEditor();
-  log("note", `Loaded ${workbenchStore.emulator.syncedLabel} from the editor.`);
 }
 
 export function setEmulatorOpen(value) {
