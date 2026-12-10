@@ -21,6 +21,7 @@ import TransferOverlay from './TransferOverlay.vue';
 import BinaryPreview from './BinaryPreview.vue';
 import SymbolPeek from './SymbolPeek.vue';
 import { bindingLabel } from '../keybindings.js';
+import { editorThemeVariables } from '../editor/themes.js';
 
 const store = useWorkbenchStore();
 const ui = useUiStore();
@@ -32,14 +33,10 @@ const keyLabel = (id) => bindingLabel(store.editorSettings, id);
 
 const editorStyle = computed(() => {
   const { fontFamily, fontSize, theme } = store.editorSettings;
-  const light = theme === 'light';
   return {
     '--editor-font-family': fontFamily,
     '--editor-font-size': `${fontSize}px`,
-    '--editor-bg': light ? '#fbfbfc' : '#1b1b1b',
-    '--editor-fg': light ? '#24272b' : '#e6e6e6',
-    '--editor-gutter': light ? '#72777f' : '#6b6b6b',
-    '--editor-active-line': light ? 'rgba(0,0,0,.045)' : 'rgba(255,255,255,.028)',
+    ...editorThemeVariables(theme),
   };
 });
 
@@ -67,13 +64,11 @@ function onSplitterDown(event) {
     <section class="panel editor-panel">
       <EditorTabs />
 
-      <div class="editor" id="editor">
+      <div class="editor" id="editor" :style="editorStyle" :data-theme="store.editorSettings.theme">
         <div
           id="cm-editor"
           class="codemirror-host"
           aria-label="Python code editor"
-          :style="editorStyle"
-          :data-theme="store.editorSettings.theme"
           v-show="!!activeDoc && !activeDoc.binary"
         ></div>
         <BinaryPreview v-if="activeDoc?.binary" :bytes="activeDoc.binary" />

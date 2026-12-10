@@ -1580,12 +1580,12 @@
 
   .codemirror-host .cm-content {
     padding: 0;
-    caret-color: var(--editor-fg, #fff)
+    caret-color: var(--editor-cursor, var(--editor-fg, #fff))
   }
 
   .codemirror-host .cm-selectionBackground,
   .codemirror-host ::selection {
-    background: rgba(110, 150, 220, .28) !important
+    background: var(--editor-selection, rgba(110, 150, 220, .28)) !important
   }
 
   .settings {
@@ -1800,22 +1800,22 @@
 
   /* autocomplete popup */
   .codemirror-host .cm-tooltip.cm-tooltip-autocomplete {
-    background: var(--panel-2);
-    border: 1px solid #303030;
+    background: var(--editor-widget-bg, var(--panel-2));
+    border: 1px solid var(--editor-widget-border, #303030);
     box-shadow: 0 18px 44px rgba(0, 0, 0, .55);
     overflow: hidden;
   }
 
   .completion-docs__signature {
     margin: 0 0 4px;
-    color: #b9b9b9;
+    color: var(--editor-widget-muted, #b9b9b9);
     font: 11px/1.5 var(--mono);
     white-space: nowrap;
   }
 
   .completion-docs__param.is-active {
-    background: #2b3a4a;
-    color: #fff;
+    background: var(--editor-widget-active, #2b3a4a);
+    color: var(--editor-widget-active-fg, #fff);
   }
 
   .codemirror-host .cm-tooltip-autocomplete>ul {
@@ -1829,12 +1829,12 @@
     align-items: center;
     gap: 8px;
     padding: 5px 9px;
-    color: #d6d6d6;
+    color: var(--editor-widget-fg, #d6d6d6);
   }
 
   .codemirror-host .cm-tooltip-autocomplete>ul>li[aria-selected] {
-    background: #2b3a4a;
-    color: #fff;
+    background: var(--editor-widget-active, #2b3a4a);
+    color: var(--editor-widget-active-fg, #fff);
   }
 
   .codemirror-host .cm-completionLabel {
@@ -1844,14 +1844,14 @@
   .codemirror-host .cm-completionDetail {
     margin-left: auto;
     font: 10px var(--mono);
-    color: #8f8f8f;
+    color: var(--editor-widget-muted, #8f8f8f);
     font-style: normal;
     text-transform: uppercase;
     letter-spacing: .04em;
   }
 
   .codemirror-host .cm-completionIcon {
-    color: #9ecbff;
+    color: var(--editor-accent, #9ecbff);
     opacity: 1;
     font-size: 11px
   }
@@ -1873,24 +1873,24 @@
   }
 
   .codemirror-host .cm-completionMatchedText {
-    color: #fff;
+    color: var(--editor-accent, #fff);
     text-decoration: none;
     font-weight: 600
   }
 
   .codemirror-host .cm-tooltip-autocomplete>ul>li[aria-selected] .cm-completionDetail {
-    color: #b9cfe6
+    color: var(--editor-widget-muted, #b9cfe6)
   }
 
   /* completion docs pane */
   .codemirror-host .cm-tooltip.cm-completionInfo {
-    background: var(--panel-2);
-    border: 1px solid #303030;
+    background: var(--editor-widget-bg, var(--panel-2));
+    border: 1px solid var(--editor-widget-border, #303030);
     box-shadow: 0 18px 44px rgba(0, 0, 0, .55);
     padding: 10px 12px;
     max-width: 340px;
     font-family: Inter, "Segoe UI", system-ui, sans-serif;
-    color: #d6d6d6;
+    color: var(--editor-widget-fg, #d6d6d6);
   }
 
   .completion-docs__head {
@@ -1902,8 +1902,8 @@
 
   .completion-docs__head code {
     font: 12px var(--mono);
-    color: #fff;
-    background: #2a2a2a;
+    color: var(--editor-widget-fg, #fff);
+    background: var(--editor-widget-active, #2a2a2a);
     padding: 2px 6px;
     overflow-wrap: anywhere;
   }
@@ -1913,8 +1913,8 @@
     font: 9.5px var(--mono);
     text-transform: uppercase;
     letter-spacing: .06em;
-    color: #9ecbff;
-    border: 1px solid #3d5f8a;
+    color: var(--editor-accent, #9ecbff);
+    border: 1px solid var(--editor-widget-border, #3d5f8a);
     padding: 1px 7px;
     flex: none;
   }
@@ -1923,13 +1923,13 @@
     margin: 0;
     font-size: 12px;
     line-height: 1.55;
-    color: #b9b9b9
+    color: var(--editor-widget-muted, #b9b9b9)
   }
 
   .completion-docs .completion-docs__meta {
     margin-top: 6px;
     font: 10.5px var(--mono);
-    color: #8f8f8f
+    color: var(--editor-widget-muted, #8f8f8f)
   }
 
   .symbol-peek {
@@ -1940,10 +1940,10 @@
     bottom: 12px;
     max-height: 42%;
     overflow: auto;
-    background: #202020;
-    border: 1px solid #414141;
+    background: var(--editor-widget-bg, #202020);
+    border: 1px solid var(--editor-widget-border, #414141);
     box-shadow: 0 14px 40px rgba(0, 0, 0, .55);
-    color: #ddd;
+    color: var(--editor-widget-fg, #ddd);
     font: 12px Inter, "Segoe UI", system-ui, sans-serif
   }
 
@@ -1954,8 +1954,8 @@
     align-items: center;
     justify-content: space-between;
     padding: 8px 11px;
-    background: #252525;
-    border-bottom: 1px solid #383838
+    background: var(--editor-widget-active, #252525);
+    border-bottom: 1px solid var(--editor-widget-border, #383838)
   }
 
   .symbol-peek__head strong {
@@ -1978,21 +1978,21 @@
     gap: 4px;
     padding: 8px 11px;
     border: 0;
-    border-bottom: 1px solid #303030;
+    border-bottom: 1px solid var(--editor-widget-border, #303030);
     background: transparent;
-    color: #ccc;
+    color: var(--editor-widget-fg, #ccc);
     text-align: left;
     cursor: pointer
   }
 
   .symbol-peek__row:hover {
-    background: #2b3a4a;
-    color: #fff
+    background: var(--editor-widget-active, #2b3a4a);
+    color: var(--editor-widget-active-fg, #fff)
   }
 
   .symbol-peek__where {
     font: 10px var(--mono);
-    color: #91b9e8
+    color: var(--editor-accent, #91b9e8)
   }
 
   .symbol-peek__row code {
@@ -3502,4 +3502,837 @@
       transition-duration: .01ms !important;
       scroll-behavior: auto !important
     }
+  }
+
+  /* IDE chrome themes are independent from the CodeMirror editor palette. */
+  .app[data-ide-theme="vscode-light"] {
+    color-scheme: light;
+    --bg: #f3f3f3;
+    --app: #f3f3f3;
+    --panel: #ffffff;
+    --panel-2: #f8f8f8;
+    --border: #d4d4d4;
+    --line: #e5e5e5;
+    --hover: #e8e8e8;
+    --text: #333333;
+    --muted: #686868;
+    --bright: #1f1f1f;
+    --blue: #0067c0;
+    --green: #16825d;
+    --red: #c43832;
+    --amber: #9a6700;
+    background: var(--app);
+    color: var(--text);
+  }
+
+  .app[data-ide-theme="vscode-light"] .header {
+    background: #f3f3f3;
+    border-color: #dedede;
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings {
+    background: rgba(30, 40, 55, .3);
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__tabs {
+    background: #f3f3f3;
+    border-color: #d4d4d4;
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__tabs button {
+    color: #555555;
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__tabs button:hover {
+    background: #e8e8e8;
+    color: #202127;
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__head button,
+  .app[data-ide-theme="vscode-light"] .settings__keybindings-head button {
+    background: #f8f8f8;
+    border-color: #d4d4d4;
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__head button:hover,
+  .app[data-ide-theme="vscode-light"] .settings__keybindings-head button:hover {
+    background: #e8e8e8;
+    color: #202127;
+  }
+
+  .app[data-ide-theme="vscode-light"] .menubar {
+    background: #f3f3f3;
+    border-color: #dedede;
+  }
+
+  :root[data-ide-theme="vscode-light"] .menu-dropdown {
+    background: #ffffff;
+    border-color: #d4d4d4;
+    color: #333333;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .18);
+  }
+
+  :root[data-ide-theme="vscode-light"] .menu-dropdown button {
+    color: #333333;
+  }
+
+  :root[data-ide-theme="vscode-light"] .menu-dropdown button:hover {
+    background: #e8e8e8;
+    color: #1f1f1f;
+  }
+
+  :root[data-ide-theme="vscode-light"] .menu-dropdown .menu-dropdown__keys {
+    color: #686868;
+  }
+
+  :root[data-ide-theme="vscode-light"] .menu-dropdown .menu-divider {
+    background: #e5e5e5;
+  }
+
+  .app[data-ide-theme="vscode-light"] .brand__name,
+  .app[data-ide-theme="vscode-light"] .header .icon,
+  .app[data-ide-theme="vscode-light"] .menubar__item,
+  .app[data-ide-theme="vscode-light"] .statusbar,
+  .app[data-ide-theme="vscode-light"] .shell__head,
+  .app[data-ide-theme="vscode-light"] .panel-heading,
+  .app[data-ide-theme="vscode-light"] .tree__row,
+  .app[data-ide-theme="vscode-light"] .tree__device-action,
+  .app[data-ide-theme="vscode-light"] .shell__output,
+  .app[data-ide-theme="vscode-light"] .shell__issues,
+  .app[data-ide-theme="vscode-light"] .variables__item-name,
+  .app[data-ide-theme="vscode-light"] .modal h3,
+  .app[data-ide-theme="vscode-light"] .settings__head,
+  .app[data-ide-theme="vscode-light"] .settings__field,
+  .app[data-ide-theme="vscode-light"] .settings__tabs button,
+  .app[data-ide-theme="vscode-light"] .settings__keybinding-row,
+  .app[data-ide-theme="vscode-light"] .devtools__tab,
+  .app[data-ide-theme="vscode-light"] .connection-dialog,
+  .app[data-ide-theme="vscode-light"] .guide,
+  .app[data-ide-theme="vscode-light"] .emulator,
+  .app[data-ide-theme="vscode-light"] .shell-commands-dialog,
+  .app[data-ide-theme="vscode-light"] .transfer__card {
+    color: var(--text);
+  }
+
+  .app[data-ide-theme="vscode-light"] .header__separator,
+  .app[data-ide-theme="vscode-light"] .panel,
+  .app[data-ide-theme="vscode-light"] .shell,
+  .app[data-ide-theme="vscode-light"] .shell__head,
+  .app[data-ide-theme="vscode-light"] .panel-heading,
+  .app[data-ide-theme="vscode-light"] .statusbar,
+  .app[data-ide-theme="vscode-light"] .tree__device-actions,
+  .app[data-ide-theme="vscode-light"] .settings__tabs,
+  .app[data-ide-theme="vscode-light"] .settings__keybinding-group,
+  .app[data-ide-theme="vscode-light"] .shell__issue,
+  .app[data-ide-theme="vscode-light"] .connection-dialog,
+  .app[data-ide-theme="vscode-light"] .guide,
+  .app[data-ide-theme="vscode-light"] .emulator,
+  .app[data-ide-theme="vscode-light"] .shell-commands-dialog,
+  .app[data-ide-theme="vscode-light"] .modal,
+  .app[data-ide-theme="vscode-light"] .settings__card,
+  .app[data-ide-theme="vscode-light"] .devtools__card {
+    border-color: var(--border);
+  }
+
+  .app[data-ide-theme="vscode-light"] .header__run-actions #btn-run,
+  .app[data-ide-theme="vscode-light"] .header__run-actions #btn-stop,
+  .app[data-ide-theme="vscode-light"] .connection-trigger,
+  .app[data-ide-theme="vscode-light"] .menu-dropdown,
+  .app[data-ide-theme="vscode-light"] .shell__tabs,
+  .app[data-ide-theme="vscode-light"] .shell__device-radio,
+  .app[data-ide-theme="vscode-light"] .shell__issues,
+  .app[data-ide-theme="vscode-light"] .shell-input,
+  .app[data-ide-theme="vscode-light"] .variables__item,
+  .app[data-ide-theme="vscode-light"] .settings__keybinding,
+  .app[data-ide-theme="vscode-light"] .settings__field select,
+  .app[data-ide-theme="vscode-light"] .settings__field input,
+  .app[data-ide-theme="vscode-light"] .modal input,
+  .app[data-ide-theme="vscode-light"] .modal button,
+  .app[data-ide-theme="vscode-light"] .shell-command-card,
+  .app[data-ide-theme="vscode-light"] .shell-command-editor input,
+  .app[data-ide-theme="vscode-light"] .shell-command-editor textarea,
+  .app[data-ide-theme="vscode-light"] .guide__search,
+  .app[data-ide-theme="vscode-light"] .emulator__head,
+  .app[data-ide-theme="vscode-light"] .emulator__controls {
+    background-color: var(--panel-2);
+    color: var(--text);
+    border-color: var(--border);
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__card,
+  .app[data-ide-theme="vscode-light"] .devtools__card,
+  .app[data-ide-theme="vscode-light"] .connection-dialog,
+  .app[data-ide-theme="vscode-light"] .guide,
+  .app[data-ide-theme="vscode-light"] .emulator,
+  .app[data-ide-theme="vscode-light"] .shell-commands-dialog,
+  .app[data-ide-theme="vscode-light"] .modal {
+    background: #ffffff;
+    color: var(--text);
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__head strong,
+  .app[data-ide-theme="vscode-light"] .settings__keybinding-group h3,
+  .app[data-ide-theme="vscode-light"] .connection-dialog__header h2,
+  .app[data-ide-theme="vscode-light"] .devtools__card,
+  .app[data-ide-theme="vscode-light"] .guide__card code,
+  .app[data-ide-theme="vscode-light"] .emulator__head strong {
+    color: var(--text);
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__head,
+  .app[data-ide-theme="vscode-light"] .connection-dialog__header,
+  .app[data-ide-theme="vscode-light"] .connection-dialog__footer,
+  .app[data-ide-theme="vscode-light"] .shell-commands-dialog__header,
+  .app[data-ide-theme="vscode-light"] .emulator__head {
+    border-color: var(--line);
+  }
+
+  .app[data-ide-theme="vscode-light"] .shell-command-card pre,
+  .app[data-ide-theme="vscode-light"] .shell-command-editor textarea,
+  .app[data-ide-theme="vscode-light"] .devtools__log {
+    color: var(--text);
+    background: #f3f3f3;
+    border-color: var(--border);
+  }
+
+  .app[data-ide-theme="vscode-light"] .tree__device-address {
+    background: #f3f3f3;
+    border-color: var(--border);
+    color: #555;
+  }
+
+  .app[data-ide-theme="vscode-light"] .connection-trigger {
+    background: #fff;
+    color: var(--text);
+  }
+
+  .app[data-ide-theme="vscode-light"] .menu-dropdown button,
+  .app[data-ide-theme="vscode-light"] .shell__head .shell__tab,
+  .app[data-ide-theme="vscode-light"] .shell__head .shell__device-option,
+  .app[data-ide-theme="vscode-light"] .shell__head button,
+  .app[data-ide-theme="vscode-light"] .tree__device-address,
+  .app[data-ide-theme="vscode-light"] .shell__issue,
+  .app[data-ide-theme="vscode-light"] .statusbar__right,
+  .app[data-ide-theme="vscode-light"] .statusbar__language,
+  .app[data-ide-theme="vscode-light"] .statusbar__version,
+  .app[data-ide-theme="vscode-light"] .settings__hint,
+  .app[data-ide-theme="vscode-light"] .shell__target,
+  .app[data-ide-theme="vscode-light"] .variables__item-representation {
+    color: var(--muted);
+  }
+
+  .app[data-ide-theme="vscode-light"] .menubar__item:hover,
+  .app[data-ide-theme="vscode-light"] .menubar__item--open,
+  .app[data-ide-theme="vscode-light"] .header .icon:hover,
+  .app[data-ide-theme="vscode-light"] .menu-dropdown button:hover,
+  .app[data-ide-theme="vscode-light"] .shell__head .shell__tab:hover,
+  .app[data-ide-theme="vscode-light"] .shell__head .shell__device-option:hover,
+  .app[data-ide-theme="vscode-light"] .shell__head button:hover,
+  .app[data-ide-theme="vscode-light"] .tree__row:hover,
+  .app[data-ide-theme="vscode-light"] .shell__issue:hover,
+  .app[data-ide-theme="vscode-light"] .variables__item:hover {
+    background-color: var(--hover);
+    color: var(--bright);
+  }
+
+  .app[data-ide-theme="vscode-light"] .variables__item-type,
+  .app[data-ide-theme="vscode-light"] .shell__issue-count {
+    background: #e8edf5;
+    color: #174a76;
+  }
+
+  .app[data-ide-theme="vscode-light"] .stats__label,
+  .app[data-ide-theme="vscode-light"] .stats__note {
+    color: #686868;
+  }
+
+  .app[data-ide-theme="vscode-light"] .stats__value {
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .icon--on,
+  .app[data-ide-theme="vscode-light"] .tree__device-action--on {
+    background: #fff3cd;
+    color: #785500;
+  }
+
+  .app[data-ide-theme="vscode-light"] .shell__head .shell__tab--active,
+  .app[data-ide-theme="vscode-light"] .shell__head .shell__device-option--active,
+  .app[data-ide-theme="vscode-light"] .settings__tabs .settings__tab--active {
+    background: #e4e6f1;
+    border-color: #c8c8d4;
+    color: #202127;
+  }
+
+  .app[data-ide-theme="vscode-light"] .tree__row--active-file,
+  .app[data-ide-theme="vscode-light"] .variables__item--selected {
+    background: #dceafa;
+    color: #202127;
+  }
+
+  .app[data-ide-theme="vscode-light"] .shell__output .shell__command,
+  .app[data-ide-theme="vscode-light"] .shell__output .shell__output--stdout,
+  .app[data-ide-theme="vscode-light"] .shell-input input,
+  .app[data-ide-theme="vscode-light"] .shell-commands-dialog__header h2,
+  .app[data-ide-theme="vscode-light"] .shell-command-card__body strong,
+  .app[data-ide-theme="vscode-light"] .shell-command-empty strong,
+  .app[data-ide-theme="vscode-light"] .modal p,
+  .app[data-ide-theme="vscode-light"] .guide__card p,
+  .app[data-ide-theme="vscode-light"] .guide__card code,
+  .app[data-ide-theme="vscode-light"] .emulator__head strong {
+    color: var(--text);
+  }
+
+  .app[data-ide-theme="vscode-light"] .shell__output .shell__output--note,
+  .app[data-ide-theme="vscode-light"] .shell-commands-dialog__header p,
+  .app[data-ide-theme="vscode-light"] .shell-command-hint,
+  .app[data-ide-theme="vscode-light"] .shell-command-editor label,
+  .app[data-ide-theme="vscode-light"] .shell-command-empty,
+  .app[data-ide-theme="vscode-light"] .guide__hint,
+  .app[data-ide-theme="vscode-light"] .guide__results,
+  .app[data-ide-theme="vscode-light"] .modal p {
+    color: var(--muted);
+  }
+
+  .app[data-ide-theme="vscode-light"] .modal button.action-button--primary,
+  .app[data-ide-theme="vscode-light"] .shell-command-card__actions .shell-command-primary,
+  .app[data-ide-theme="vscode-light"] .shell-commands-dialog__actions .shell-command-primary {
+    background: #0067c0;
+    border-color: #0067c0;
+    color: #fff;
+  }
+
+  .app[data-ide-theme="vscode-light"] .shell__output,
+  .app[data-ide-theme="vscode-light"] .shell__issues,
+  .app[data-ide-theme="vscode-light"] .shell-input,
+  .app[data-ide-theme="vscode-light"] .statusbar {
+    background: var(--panel);
+  }
+
+  .app[data-ide-theme="vscode-light"] .tree__body::-webkit-scrollbar-thumb,
+  .app[data-ide-theme="vscode-light"] .variables::-webkit-scrollbar-thumb,
+  .app[data-ide-theme="vscode-light"] .shell__output::-webkit-scrollbar-thumb,
+  .app[data-ide-theme="vscode-light"] .codemirror-host ::-webkit-scrollbar-thumb {
+    background: #c8c8c8;
+    border-color: var(--panel);
+  }
+
+  .app[data-ide-theme="vscode-light"] .icon--play,
+  .app[data-ide-theme="vscode-light"] .header__run-actions #btn-run {
+    background: #e4f3e7;
+    border-color: #b5d9bd;
+    color: #176b35;
+  }
+
+  .app[data-ide-theme="vscode-light"] .icon--stop,
+  .app[data-ide-theme="vscode-light"] .header__run-actions #btn-stop {
+    background: #f9e8e7;
+    border-color: #e5c0bd;
+    color: #a12622;
+  }
+
+  .app[data-ide-theme="vscode-light"] .run-state {
+    color: #555555;
+    background: #f8f8f8;
+    border-color: #d4d4d4;
+  }
+
+  .app[data-ide-theme="vscode-light"] .run-state--busy {
+    color: #176b35;
+    background: #e4f3e7;
+    border-color: #b5d9bd;
+  }
+
+  .app[data-ide-theme="vscode-light"] .run-state::before {
+    background: #858585;
+  }
+
+  .app[data-ide-theme="vscode-light"] .run-state--busy::before {
+    background: #16825d;
+  }
+
+  .app[data-ide-theme="vscode-light"] .shell__head .shell-commands-trigger {
+    background: #f8f8f8;
+    border-color: #d4d4d4;
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .shell__head .shell-commands-trigger:hover {
+    background: #e8e8e8;
+    border-color: #c8c8c8;
+    color: #202127;
+  }
+
+  .app[data-ide-theme="vscode-light"] .statusbar .icon {
+    color: #555555;
+  }
+
+  .app[data-ide-theme="vscode-light"] .statusbar .icon:hover {
+    background: #e8e8e8;
+    color: #202127;
+  }
+
+  .app[data-ide-theme="vscode-light"] .statusbar .icon--active {
+    background: #dceafa;
+    color: #174a76;
+  }
+
+  .app[data-ide-theme="vscode-light"] .statusbar__logo {
+    color: #005a9e;
+    border-color: #9bb9d3;
+  }
+
+  .app[data-ide-theme="vscode-light"] .editor-tabs__tab,
+  .app[data-ide-theme="vscode-light"] .editor-tabs__new-tab,
+  .app[data-ide-theme="vscode-light"] .editor-tabs__close {
+    color: #555555;
+  }
+
+  .app[data-ide-theme="vscode-light"] .editor-tabs__tab:hover,
+  .app[data-ide-theme="vscode-light"] .editor-tabs__tab--active {
+    background: #e8edf5;
+    color: #202127;
+  }
+
+  .app[data-ide-theme="vscode-light"] .editor-tabs__close:hover,
+  .app[data-ide-theme="vscode-light"] .editor-tabs__new-tab:hover {
+    background: #dedede;
+    color: #202127;
+  }
+
+  .app[data-ide-theme="vscode-light"] .editor-tabs {
+    background: #f3f3f3;
+  }
+
+  :root[data-ide-theme="vscode-light"] .tree__menu,
+  :root[data-ide-theme="vscode-light"] .connection-dialog,
+  :root[data-ide-theme="vscode-light"] .shell-commands-dialog,
+  :root[data-ide-theme="vscode-light"] .modal {
+    background: #ffffff;
+    border-color: #d4d4d4;
+    color: #333333;
+    box-shadow: 0 18px 48px rgba(25, 35, 50, .2);
+  }
+
+  :root[data-ide-theme="vscode-light"] .tree__menu button,
+  :root[data-ide-theme="vscode-light"] .connection-dialog,
+  :root[data-ide-theme="vscode-light"] .connection-section__title h3,
+  :root[data-ide-theme="vscode-light"] .connection-device,
+  :root[data-ide-theme="vscode-light"] .connection-saved-wifi__use,
+  :root[data-ide-theme="vscode-light"] .connection-dialog__header h2,
+  :root[data-ide-theme="vscode-light"] .connection-dialog__footer,
+  :root[data-ide-theme="vscode-light"] .shell-commands-dialog,
+  :root[data-ide-theme="vscode-light"] .shell-commands-dialog__header h2,
+  :root[data-ide-theme="vscode-light"] .shell-command-card__body strong,
+  :root[data-ide-theme="vscode-light"] .shell-command-card pre,
+  :root[data-ide-theme="vscode-light"] .shell-command-editor input,
+  :root[data-ide-theme="vscode-light"] .shell-command-editor textarea,
+  :root[data-ide-theme="vscode-light"] .modal,
+  :root[data-ide-theme="vscode-light"] .modal h3,
+  :root[data-ide-theme="vscode-light"] .modal input {
+    color: #333333;
+  }
+
+  :root[data-ide-theme="vscode-light"] .tree__menu button:hover,
+  :root[data-ide-theme="vscode-light"] .connection-device:hover:not(:disabled),
+  :root[data-ide-theme="vscode-light"] .connection-saved-wifi__use:hover,
+  :root[data-ide-theme="vscode-light"] .connection-refresh:hover:not(:disabled),
+  :root[data-ide-theme="vscode-light"] .shell-command-card__actions button:hover:not(:disabled),
+  :root[data-ide-theme="vscode-light"] .shell-commands-dialog__actions button:hover:not(:disabled),
+  :root[data-ide-theme="vscode-light"] .modal button:hover {
+    background: #e8e8e8;
+    border-color: #c8c8c8;
+    color: #202127;
+  }
+
+  :root[data-ide-theme="vscode-light"] .tree__menu .menu-divider,
+  :root[data-ide-theme="vscode-light"] .connection-section,
+  :root[data-ide-theme="vscode-light"] .connection-dialog__header,
+  :root[data-ide-theme="vscode-light"] .connection-dialog__footer,
+  :root[data-ide-theme="vscode-light"] .shell-commands-dialog__header,
+  :root[data-ide-theme="vscode-light"] .connection-section--wifi {
+    border-color: #e5e5e5;
+    background-color: #f8f8f8;
+  }
+
+  :root[data-ide-theme="vscode-light"] .connection-section__title p,
+  :root[data-ide-theme="vscode-light"] .connection-saved-wifi__label,
+  :root[data-ide-theme="vscode-light"] .connection-saved-wifi__hint,
+  :root[data-ide-theme="vscode-light"] .connection-device__description,
+  :root[data-ide-theme="vscode-light"] .connection-saved-wifi__use small,
+  :root[data-ide-theme="vscode-light"] .connection-dialog__footer,
+  :root[data-ide-theme="vscode-light"] .shell-commands-dialog__header p,
+  :root[data-ide-theme="vscode-light"] .shell-command-field-hint,
+  :root[data-ide-theme="vscode-light"] .shell-command-hint,
+  :root[data-ide-theme="vscode-light"] .shell-command-editor label,
+  :root[data-ide-theme="vscode-light"] .modal p,
+  :root[data-ide-theme="vscode-light"] .modal__fields label {
+    color: #686868;
+  }
+
+  :root[data-ide-theme="vscode-light"] .connection-section__icon,
+  :root[data-ide-theme="vscode-light"] .connection-refresh,
+  :root[data-ide-theme="vscode-light"] .connection-device,
+  :root[data-ide-theme="vscode-light"] .connection-saved-wifi__use,
+  :root[data-ide-theme="vscode-light"] .connection-forget,
+  :root[data-ide-theme="vscode-light"] .connection-empty,
+  :root[data-ide-theme="vscode-light"] .connection-empty button,
+  :root[data-ide-theme="vscode-light"] .connection-dialog__footer button,
+  :root[data-ide-theme="vscode-light"] .connection-wifi-form input,
+  :root[data-ide-theme="vscode-light"] .connection-primary,
+  :root[data-ide-theme="vscode-light"] .shell-command-card,
+  :root[data-ide-theme="vscode-light"] .shell-command-card__actions button,
+  :root[data-ide-theme="vscode-light"] .shell-commands-dialog__actions button,
+  :root[data-ide-theme="vscode-light"] .shell-command-editor input,
+  :root[data-ide-theme="vscode-light"] .shell-command-editor textarea,
+  :root[data-ide-theme="vscode-light"] .modal input,
+  :root[data-ide-theme="vscode-light"] .modal button {
+    background-color: #f8f8f8;
+    border-color: #d4d4d4;
+    color: #333333;
+  }
+
+  :root[data-ide-theme="vscode-light"] .connection-primary,
+  :root[data-ide-theme="vscode-light"] .shell-command-card__actions .shell-command-primary,
+  :root[data-ide-theme="vscode-light"] .shell-commands-dialog__actions .shell-command-primary,
+  :root[data-ide-theme="vscode-light"] .modal .action-button--primary {
+    background: #0067c0;
+    border-color: #0067c0;
+    color: #ffffff;
+  }
+
+  :root[data-ide-theme="vscode-light"] .connection-dialog__close,
+  :root[data-ide-theme="vscode-light"] .shell-commands-dialog__close {
+    color: #686868;
+  }
+
+  :root[data-ide-theme="vscode-light"] .shell-command-empty {
+    color: #686868;
+    border-color: #c8c8c8;
+  }
+
+  :root[data-ide-theme="vscode-light"] .shell-command-empty strong {
+    color: #333333;
+  }
+
+  :root[data-ide-theme="vscode-light"] .shell-command-empty .pi {
+    color: #0067c0;
+  }
+
+  :root[data-ide-theme="vscode-light"] .connection-overlay,
+  :root[data-ide-theme="vscode-light"] .shell-commands-overlay,
+  :root[data-ide-theme="vscode-light"] .modal-overlay {
+    background: rgba(30, 40, 55, .28);
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__keybinding {
+    background: #f8f8f8;
+    color: #333333;
+    border-color: #d4d4d4;
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__keybindings {
+    scrollbar-color: #bdbdbd transparent;
+    scrollbar-width: thin;
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__keybinding-row {
+    border-color: #e5e5e5;
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__keybinding-group h3 {
+    border-color: #d4d4d4;
+    color: #005a9e;
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__keybinding-error {
+    color: #a12622;
+  }
+
+  .app[data-ide-theme="vscode-light"] .settings__keybinding:hover,
+  .app[data-ide-theme="vscode-light"] .settings__keybinding--recording {
+    background: #e8edf5;
+    color: #174a76;
+    border-color: #8bb7dd;
+  }
+
+  .app[data-ide-theme="vscode-light"] .shell-command-card {
+    background: #f8f8f8;
+    border-color: #d4d4d4;
+  }
+
+  .app[data-ide-theme="vscode-light"] .shell-command-card pre {
+    background: #f3f3f3;
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__panel,
+  .app[data-ide-theme="vscode-light"] .devtools__pane,
+  .app[data-ide-theme="vscode-light"] .devtools__result,
+  .app[data-ide-theme="vscode-light"] .devtools__info,
+  .app[data-ide-theme="vscode-light"] .devtools__file-list li,
+  .app[data-ide-theme="vscode-light"] .devtools__module-row {
+    color: #333333;
+    border-color: #e5e5e5;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__tabs {
+    border-color: #e5e5e5;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__tab {
+    color: #555555;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__tab:hover,
+  .app[data-ide-theme="vscode-light"] .devtools__tab--active {
+    background: #e8edf5;
+    border-color: #c8d7e8;
+    color: #174a76;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__status {
+    background: #f8f8f8;
+    border-color: #d4d4d4;
+    color: #555555;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__pane > p,
+  .app[data-ide-theme="vscode-light"] .package-tools__catalog-status,
+  .app[data-ide-theme="vscode-light"] .package-tools__section-title {
+    color: #555555;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__pane > p code {
+    color: #174a76;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__field,
+  .app[data-ide-theme="vscode-light"] .devtools__field input {
+    color: #333333;
+    background: #f8f8f8;
+    border-color: #d4d4d4;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__actions button,
+  .app[data-ide-theme="vscode-light"] .package-tools__remove-custom {
+    background: #f8f8f8;
+    border-color: #d4d4d4;
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__actions button.action-button--primary {
+    background: #0067c0;
+    border-color: #0067c0;
+    color: #ffffff;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__result {
+    background: #ffffff;
+    border-color: #d4d4d4;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__result strong,
+  .app[data-ide-theme="vscode-light"] .devtools__file-list li {
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__result span,
+  .app[data-ide-theme="vscode-light"] .devtools__result code,
+  .app[data-ide-theme="vscode-light"] .package-tools__description {
+    color: #686868;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__result:hover {
+    background: #eef4fb;
+    border-color: #b7cee6;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__status[data-state="working"] {
+    color: #785500;
+    border-color: #e0c67a;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__status[data-state="success"] {
+    color: #176b35;
+    border-color: #a8d2b3;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__status[data-state="error"] {
+    color: #a12622;
+    border-color: #dfb0ad;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__file-list li,
+  .app[data-ide-theme="vscode-light"] .devtools__log {
+    background: #f8f8f8;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__info dt,
+  .app[data-ide-theme="vscode-light"] .devtools__module-row strong,
+  .app[data-ide-theme="vscode-light"] .devtools__result span,
+  .app[data-ide-theme="vscode-light"] .devtools__result code {
+    color: #686868;
+  }
+
+  .app[data-ide-theme="vscode-light"] .devtools__info dd,
+  .app[data-ide-theme="vscode-light"] .devtools__module-row span {
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .guide__head {
+    border-color: #e5e5e5;
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .guide__head button,
+  .app[data-ide-theme="vscode-light"] .emulator__head button,
+  .app[data-ide-theme="vscode-light"] .emulator__console-head,
+  .app[data-ide-theme="vscode-light"] .emulator__foot,
+  .app[data-ide-theme="vscode-light"] .emulator__help,
+  .app[data-ide-theme="vscode-light"] .emulator__hint {
+    color: #555555;
+  }
+
+  .app[data-ide-theme="vscode-light"] .guide__head button:hover,
+  .app[data-ide-theme="vscode-light"] .emulator__head button:hover,
+  .app[data-ide-theme="vscode-light"] .emulator__console-head button:hover {
+    background: #e8e8e8;
+    color: #202127;
+  }
+
+  .app[data-ide-theme="vscode-light"] .guide__card {
+    border-color: #e5e5e5;
+  }
+
+  .app[data-ide-theme="vscode-light"] .guide__card .guide__type,
+  .app[data-ide-theme="vscode-light"] .guide__open {
+    color: #005a9e;
+  }
+
+  .app[data-ide-theme="vscode-light"] .guide__open {
+    border-color: #b7cee6;
+  }
+
+  .app[data-ide-theme="vscode-light"] .guide__open:hover {
+    background: #e8edf5;
+    color: #174a76;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__key,
+  .app[data-ide-theme="vscode-light"] .emulator__button {
+    background: #f8f8f8;
+    border-color: #d4d4d4;
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__key:hover,
+  .app[data-ide-theme="vscode-light"] .emulator__button:hover:not(:disabled) {
+    background: #e8edf5;
+    color: #202127;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__console-head {
+    border-color: #e5e5e5;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator {
+    background: #ffffff;
+    border-left-color: #d4d4d4;
+    box-shadow: -14px 0 36px rgba(25, 35, 50, .16);
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__head {
+    background: #f3f3f3;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__file {
+    color: #686868;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__status {
+    color: #005a9e;
+    border-color: #b7cee6;
+    background: #eef4fb;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__controls {
+    background: #f8f8f8;
+    border-color: #d4d4d4;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__key small,
+  .app[data-ide-theme="vscode-light"] .emulator__adc,
+  .app[data-ide-theme="vscode-light"] .emulator__leds {
+    color: #686868;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__led {
+    background: #d9d9d9;
+    border-color: #bdbdbd;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__led--on {
+    background: #4caf75;
+    border-color: #348858;
+    box-shadow: 0 0 5px rgba(52, 136, 88, .35);
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__adc input {
+    accent-color: #0067c0;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__help code {
+    color: #785500;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__fps {
+    color: #176b35;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__console {
+    background: #fafafa;
+    border-color: #d4d4d4;
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__output--out {
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__output--error {
+    color: #a12622;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__output--note {
+    color: #686868;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__foot {
+    background: #f3f3f3;
+    border-color: #d4d4d4;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__button:not(.emulator__button--ghost) {
+    background: #0067c0;
+    border: 1px solid #0067c0;
+    color: #ffffff;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__button:not(.emulator__button--ghost):hover:not(:disabled) {
+    background: #005a9e;
+    border-color: #005a9e;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__button--ghost {
+    background: #ffffff;
+    border-color: #c8c8c8;
+    color: #333333;
+  }
+
+  .app[data-ide-theme="vscode-light"] .emulator__button--ghost:hover:not(:disabled) {
+    background: #e8e8e8;
+    color: #202127;
   }

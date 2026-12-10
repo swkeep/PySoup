@@ -16,6 +16,7 @@ import { useWorkbenchStore } from '../stores/workbench.js';
 import { useUiStore } from '../stores/ui.js';
 import { injectWorkbench } from '../composables/context.js';
 import { bindingFor, bindingLabel, formatEventBinding, KEYBINDINGS } from '../keybindings.js';
+import { EDITOR_THEMES } from '../editor/themes.js';
 
 const store = useWorkbenchStore();
 const ui = useUiStore();
@@ -31,6 +32,8 @@ const keybindingGroups = computed(() => {
   }
   return [...groups.entries()].map(([name, bindings]) => ({ name, bindings }));
 });
+const darkThemes = EDITOR_THEMES.filter((theme) => theme.kind === 'dark');
+const lightThemes = EDITOR_THEMES.filter((theme) => theme.kind === 'light');
 
 function close() {
   ui.editorSettingsOpen = false;
@@ -42,6 +45,10 @@ function setSettingsTab(tab) {
 }
 
 function save() {
+  store.editorSettings.theme = store.editorSettings.theme || 'one-dark';
+  if (!['dark', 'vscode-light'].includes(store.editorSettings.ideTheme)) {
+    store.editorSettings.ideTheme = 'dark';
+  }
   const size = Number(store.editorSettings.fontSize);
   store.editorSettings.fontSize = Number.isFinite(size)
     ? Math.max(10, Math.min(30, size))
@@ -120,7 +127,18 @@ function resetKeybindings() {
         <label class="settings__field">Font size <span><input id="editor-font-size" v-model.number="store.editorSettings.fontSize" type="number" min="10" max="30" step="1" @change="save"> px</span></label>
         <label class="settings__field">Editor theme
           <select id="editor-theme" v-model="store.editorSettings.theme" @change="save">
-            <option value="dark">Dark</option><option value="light">Light</option>
+            <optgroup label="Dark themes">
+              <option v-for="theme in darkThemes" :key="theme.id" :value="theme.id">{{ theme.name }}</option>
+            </optgroup>
+            <optgroup label="Light themes">
+              <option v-for="theme in lightThemes" :key="theme.id" :value="theme.id">{{ theme.name }}</option>
+            </optgroup>
+          </select>
+        </label>
+        <label class="settings__field">IDE theme
+          <select id="ide-theme" v-model="store.editorSettings.ideTheme" @change="save">
+            <option value="dark">Dark (Default)</option>
+            <option value="vscode-light">VS Code Light</option>
           </select>
         </label>
         <p class="settings__hint">Changes apply immediately and are saved in this browser.</p>

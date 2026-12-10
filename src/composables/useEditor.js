@@ -11,7 +11,7 @@
 // CodeMirror lifecycle, open documents, and editor actions. MicroPython
 // completion and lint sources live in ../editor; tabs/status/preview/settings
 // are reactive state rendered by components.
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { watch } from "vue";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection, hoverTooltip } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
@@ -25,13 +25,13 @@ import {
   closeBracketsKeymap,
 } from "@codemirror/autocomplete";
 import { lintGutter, lintKeymap, linter } from "@codemirror/lint";
-import { oneDark } from "@codemirror/theme-one-dark";
 import { MICROPY_MODULES, MICROPY_BUILTINS, MICROPY_KEYWORDS, MICROPY_ATTRS } from "../micropython-docs.js";
 import { notifyEditorChange } from "../emulator.js";
 import { createPythonCompletions } from "../editor/completions.js";
 import { infoNode } from "../editor/docs.js";
 import { signatureHelp } from "../editor/signature-help.js";
 import { pythonLintSource } from "../editor/lint.js";
+import { editorThemeExtension, normalizeEditorTheme } from "../editor/themes.js";
 import { insideStringOrComment, wordAt } from "../editor/text.js";
 import { api, deviceHeaders, post } from "../lib/api.js";
 import { downloadBlob } from "../lib/download.js";
@@ -371,6 +371,7 @@ export function useEditor(ctx) {
       return;
     }
     const isPythonFile = (doc.path || doc.label || "").toLowerCase().endsWith(".py");
+    const themeCompartment = new Compartment();
     const extensions = [
       history(),
       foldGutter(),
@@ -412,7 +413,7 @@ export function useEditor(ctx) {
       hoverTooltip(symbolHover, { hoverTime: 350 }),
       indentOnInput(),
       python(),
-      oneDark,
+      themeCompartment.of(editorThemeExtension(store.editorSettings.theme)),
       EditorView.theme({
         "&": { height: "100%", backgroundColor: "var(--editor-bg)", color: "var(--editor-fg)" },
         "&.cm-focused": { outline: "none" },
@@ -454,7 +455,7 @@ export function useEditor(ctx) {
       state: EditorState.create({ doc: doc.content, extensions }),
       parent: viewHost,
     });
-    documentViews.set(doc.key, { host: viewHost, view });
+    documentViews.set(doc.key, { host: viewHost, view, themeCompartment });
     store.setEditorView(view);
     view.focus();
     updateCursor(view.state);
@@ -617,10 +618,14 @@ export function useEditor(ctx) {
   /* -------------------------------------------------------- editor settings */
 
   function saveEditorSettings() {
+    store.editorSettings.theme = normalizeEditorTheme(store.editorSettings.theme);
     try {
       localStorage.setItem(EDITOR_SETTINGS_KEY, JSON.stringify(store.editorSettings));
     } catch {
       // Keep the current session setting.
+    }
+    for (const { view, themeCompartment } of documentViews.values()) {
+      view.dispatch({ effects: themeCompartment.reconfigure(editorThemeExtension(store.editorSettings.theme)) });
     }
     store.view?.requestMeasure();
   }
@@ -643,6 +648,7 @@ export function useEditor(ctx) {
         || Array.isArray(store.editorSettings.keybindings)) {
       store.editorSettings.keybindings = {};
     }
+    store.editorSettings.theme = normalizeEditorTheme(store.editorSettings.theme);
     const restored = restoreDrafts();
     stopDraftWatch = watch(
       () => [...store.docs.values()].map((doc) => [doc.key, doc.deviceId, doc.label, doc.path, doc.content, doc.saved, !!doc.binary]),

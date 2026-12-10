@@ -17,7 +17,8 @@ export const pinia = createPinia();
 const editorDefaults = {
   fontFamily: '"JetBrains Mono", "Fira Code", Consolas, monospace',
   fontSize: 15,
-  theme: "dark",
+  theme: "one-dark",
+  ideTheme: "dark",
   keybindings: {},
 };
 
