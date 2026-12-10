@@ -4,4 +4,3 @@ jedi>=0.19.2,<0.21
 pyflakes>=3.2,<4
 starlette>=1.10
 uvicorn>=0.54
-esptool>=4.6,<6
