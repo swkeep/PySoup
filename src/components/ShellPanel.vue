@@ -16,6 +16,7 @@ import { useWorkbenchStore } from '../stores/workbench.js';
 import { useUiStore } from '../stores/ui.js';
 import { injectWorkbench } from '../composables/context.js';
 import { boardAddress } from '../lib/board.js';
+import ShellCommandsDialog from './ShellCommandsDialog.vue';
 
 const store = useWorkbenchStore();
 const ui = useUiStore();
@@ -43,6 +44,10 @@ const shellView = computed(() => ui.shellViews.get(shellDeviceId.value) || null)
 const shellLines = computed(() => shellView.value?.lines || []);
 const shellSession = computed(() => store.shellFor(shellDeviceId.value));
 const shellInteractive = computed(() => !!shellView.value?.interactive);
+const canRunSavedCommand = computed(() => !!shellDeviceId.value
+  && store.devices.some((device) => device.id === shellDeviceId.value)
+  && !shellInteractive.value
+  && !shellSession.value?.starting);
 const command = computed({
   get: () => shellView.value?.input || '',
   set: (value) => {
@@ -63,7 +68,7 @@ const placeholder = computed(() => shellInteractive.value
   : "print('hello')");
 const inputTitle = computed(() => shellInteractive.value
   ? 'Input is sent to the running MicroPython program. Use Stop to interrupt it.'
-  : 'Use Tab after an object dot to complete its attributes.');
+  : 'Use Tab to complete saved aliases or object attributes.');
 
 watch(
   () => store.devices.map((device) => device.id).join('|'),
@@ -127,7 +132,7 @@ function submit() {
   }
   if (shellSession.value?.starting) return;
   command.value = '';
-  ctx.shell.submitCode(code, deviceId);
+  ctx.shell.submitCode(ctx.shell.expandAlias(code), deviceId);
 }
 
 async function complete() {
@@ -207,6 +212,7 @@ function onKeydown(event) {
         :title="targetTitle"
       >{{ targetText }}</span>
       <span class="layout-spacer"></span>
+      <button id="btn-shell-commands" class="shell-commands-trigger" type="button" title="Manage saved Shell commands" @click="ui.shellCommandsOpen = true"><i class="pi pi-bolt" aria-hidden="true"></i> Commands</button>
       <button
         id="btn-shell-export"
         type="button"
@@ -239,5 +245,6 @@ function onKeydown(event) {
         @keydown="onKeydown"
       >
     </form>
+    <ShellCommandsDialog :device-id="shellDeviceId" :can-run="canRunSavedCommand" />
   </section>
 </template>

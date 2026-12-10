@@ -65,6 +65,8 @@ export const useUiStore = defineStore("ui", {
     focusShellNonce: 0,
     modal: null,
     connectionPickerOpen: false,
+    shellCommandsOpen: false,
+    savedShellCommands: [],
     symbolPeek: null,
 
     reconnect: { visible: false, text: "" },

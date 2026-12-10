@@ -131,6 +131,19 @@ export function useShell(ctx) {
   async function completeInput(value, cursor = value.length, deviceId) {
     const id = shellDeviceId(deviceId);
     const before = value.slice(0, cursor);
+    const aliasMatch = before.match(/^(\s*)([A-Za-z_]\w*)$/);
+    if (aliasMatch) {
+      const prefix = aliasMatch[2];
+      const aliases = [...new Set((ui.savedShellCommands || [])
+        .map((command) => command.alias)
+        .filter((alias) => typeof alias === "string" && alias.startsWith(prefix)))];
+      if (aliases.length === 1 && aliases[0] !== prefix) {
+        const start = aliasMatch[1].length;
+        return { value: value.slice(0, start) + aliases[0] + value.slice(cursor), cursor: start + aliases[0].length };
+      }
+      if (aliases.length > 1) shellWrite("note", aliases.join("   "), id);
+      return null;
+    }
     const match = before.match(/^(.*)\.([A-Za-z_]\w*)?$/);
     if (!match || !/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(match[1])) return null;
 
@@ -153,6 +166,12 @@ export function useShell(ctx) {
       shellWrite("err", `Shell completion failed: ${error.message}`, id);
       return null;
     }
+  }
+
+  function expandAlias(code) {
+    const typed = String(code || "").trim();
+    const command = (ui.savedShellCommands || []).find((item) => item.alias === typed);
+    return command ? command.code : code;
   }
 
   function sendInput(line, deviceId) {
@@ -280,6 +299,7 @@ export function useShell(ctx) {
     refreshSessionVars,
     refreshVariables,
     completeInput,
+    expandAlias,
     submitCode,
     sendInput,
     viewShell,
