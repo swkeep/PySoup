@@ -64,6 +64,7 @@ export const useUiStore = defineStore("ui", {
     compileBusy: false,
     focusShellNonce: 0,
     modal: null,
+    connectionPickerOpen: false,
     symbolPeek: null,
 
     reconnect: { visible: false, text: "" },

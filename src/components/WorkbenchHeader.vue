@@ -11,7 +11,7 @@
 -->
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { useWorkbenchStore } from '../stores/workbench.js';
 import { useUiStore } from '../stores/ui.js';
 import { injectWorkbench } from '../composables/context.js';
@@ -23,7 +23,6 @@ import MenuBar from './MenuBar.vue';
 const store = useWorkbenchStore();
 const ui = useUiStore();
 const ctx = injectWorkbench();
-const serialToConnect = ref('');
 
 const activeDoc = computed(() => store.docs.get(store.activeKey) || null);
 const compileVisible = computed(() => !!activeDoc.value
@@ -34,39 +33,15 @@ const programActive = computed(() => (store.running && store.runningDeviceId ===
 const switching = computed(() => store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0);
 const runState = computed(() => (store.running ? 'Running…' : 'Ready'));
 
-const portOptions = computed(() => {
-  const options = store.ports.map((port) => ({
-    value: port.device,
-    label: `ESP32 · ${port.device}${port.description && port.description !== 'n/a' ? ` — ${port.description}` : ''}`,
-  }));
-  if (store.devicePort && !options.some((option) => option.value === store.devicePort)) {
-    // Keep the connected board selected even if its port is not enumerated right now.
-    options.push({
-      value: store.devicePort,
-      label: `ESP32 · ${store.devicePort}${store.deviceTransport === 'webrepl' ? '' : ' (not detected)'}`,
-    });
-  }
-  return options;
-});
-const portPlaceholder = computed(() => (store.ports.length
-  ? 'Select USB serial board'
-  : 'No USB serial ports found'));
-
-const boardDotTitle = computed(() => (store.deviceConnected
-  ? `Connected: ${boardAddress(store.devicePort, store.deviceTransport) || store.devicePort}`
-  : 'No ESP32 connected'));
-const webreplTitle = computed(() => (!store.webreplAvailable
-  ? 'Install backend requirements to enable WebREPL Wi-Fi connections'
-  : 'Connect to an ESP32 over Wi-Fi with WebREPL'));
+const connectionLabel = computed(() => (store.deviceConnected
+  ? `${store.deviceTransport === 'webrepl' ? 'Wi-Fi' : 'USB'} · ${boardAddress(store.devicePort, store.deviceTransport) || store.devicePort}`
+  : 'Connect'));
+const connectionTitle = computed(() => (store.deviceConnected
+  ? `Manage ESP32 connections · Connected to ${boardAddress(store.devicePort, store.deviceTransport) || store.devicePort}`
+  : 'Find and connect to an ESP32 over USB or Wi-Fi'));
 const disconnectTitle = computed(() => (programActive.value
   ? 'Stop the running program before disconnecting'
   : 'Disconnect from the ESP32'));
-
-function choosePort(event) {
-  const port = event.target.value;
-  serialToConnect.value = '';
-  ctx.board.chooseInterpreter(port);
-}
 
 </script>
 
@@ -78,42 +53,19 @@ function choosePort(event) {
 
     <div class="header__group header__right">
       <div class="header__device">
-        <div class="port-select port-select--interpreter" title="Choose an ESP32 USB serial port">
-          <span
-            class="header__board-status"
-            id="board-dot"
-            :class="{ 'header__board-status--connected': store.deviceConnected }"
-            :title="boardDotTitle"
-          ></span>
-          <select id="interpreter" v-model="serialToConnect" :disabled="switching" @change="choosePort">
-            <option value="" disabled>{{ portPlaceholder }}</option>
-            <option v-for="option in portOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-          </select>
-          <i class="pi pi-chevron-down chevron" aria-hidden="true"></i>
-          <button
-            class="port-select__refresh"
-            id="btn-ports"
-            type="button"
-            :class="{ 'port-select__refresh--spinning': store.portsRefreshing }"
-            :disabled="switching || store.portsRefreshing"
-            :title="store.portsRefreshing ? 'Refreshing USB serial ports…' : 'Refresh USB serial ports'"
-            aria-label="Refresh serial ports"
-            :aria-busy="store.portsRefreshing"
-            @click="ctx.board.refreshPorts"
-          >
-            <i class="pi pi-refresh" aria-hidden="true"></i>
-          </button>
-        </div>
         <button
-          class="icon"
-          id="btn-webrepl"
+          class="connection-trigger"
+          :class="{ 'connection-trigger--connected': store.deviceConnected }"
+          id="btn-connections"
           type="button"
-          :title="webreplTitle"
-          aria-label="Connect over Wi-Fi"
-          :disabled="switching || !store.webreplAvailable"
-          @click="ctx.board.offerWebRepl"
+          :title="connectionTitle"
+          aria-label="Manage ESP32 connections"
+          :disabled="switching"
+          @click="ctx.board.openConnectionPicker"
         >
-          <i class="pi pi-wifi" aria-hidden="true"></i>
+          <i :class="store.deviceConnected ? 'pi pi-check-circle' : 'pi pi-plug'" aria-hidden="true"></i>
+          <span>{{ connectionLabel }}</span>
+          <i class="pi pi-chevron-down" aria-hidden="true"></i>
         </button>
         <button
           class="icon icon--disconnect"

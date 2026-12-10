@@ -436,23 +436,25 @@ export function useBoard(ctx, { transfer, stats }) {
     }
   }
 
-  async function connectWebRepl(defaultHost = "", defaultPort = 8266) {
+  async function connectWebRepl(defaultHost = "", defaultPort = 8266, suppliedValues = null) {
     if (store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0) return;
-    store.connectionDialogOpen = true;
-    let values;
-    try {
-      values = await ctx.dialogs.askFields(
-        "Connect ESP32 over the local network",
-        "Connect to the ESP32 using its IP address and WebREPL. The board must be connected to Wi-Fi, and your computer must be on the same local network (Wi-Fi or wired Ethernet).",
-        [
-          { key: "host", label: "ESP32 IP address or hostname", type: "text", value: defaultHost, placeholder: "192.168.1.50", required: true },
-          { key: "webrepl_port", label: "WebREPL port", type: "number", value: defaultPort, min: 1, max: 65535 },
-          { key: "password", label: "WebREPL password", type: "password", value: "", autocomplete: "current-password", required: true },
-        ],
-        "Connect"
-      );
-    } finally {
-      store.connectionDialogOpen = false;
+    let values = suppliedValues;
+    if (!values) {
+      store.connectionDialogOpen = true;
+      try {
+        values = await ctx.dialogs.askFields(
+          "Connect ESP32 over the local network",
+          "Connect to the ESP32 using its IP address and WebREPL. The board must be connected to Wi-Fi, and your computer must be on the same local network (Wi-Fi or wired Ethernet).",
+          [
+            { key: "host", label: "ESP32 IP address or hostname", type: "text", value: defaultHost, placeholder: "192.168.1.50", required: true },
+            { key: "webrepl_port", label: "WebREPL port", type: "number", value: defaultPort, min: 1, max: 65535 },
+            { key: "password", label: "WebREPL password", type: "password", value: "", autocomplete: "current-password", required: true },
+          ],
+          "Connect"
+        );
+      } finally {
+        store.connectionDialogOpen = false;
+      }
     }
     if (!values) return;
     const host = values.host.trim();
@@ -484,9 +486,8 @@ export function useBoard(ctx, { transfer, stats }) {
     }
   }
 
-  function offerWebRepl() {
-    const board = rememberedBoard();
-    connectWebRepl(board?.transport === "webrepl" ? board.host : "", board?.webrepl_port || 8266);
+  function openConnectionPicker() {
+    ui.connectionPickerOpen = true;
   }
 
   async function selectDevice(deviceId) {
@@ -588,7 +589,7 @@ export function useBoard(ctx, { transfer, stats }) {
     chooseInterpreter,
     selectDevice,
     connectWebRepl,
-    offerWebRepl,
+    openConnectionPicker,
     disconnectBoard,
     disconnectDevice,
     reconnectRememberedBoard,

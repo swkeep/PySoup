@@ -208,15 +208,6 @@ function onKeydown(event) {
       >{{ targetText }}</span>
       <span class="layout-spacer"></span>
       <button
-        id="btn-webrepl-boot"
-        type="button"
-        :disabled="!store.deviceConnected"
-        :title="store.deviceConnected
-          ? 'Add WebREPL startup to the top of the ESP32\'s /boot.py'
-          : 'Connect an ESP32 before changing /boot.py'"
-        @click="ctx.tree.addWebReplStartup"
-      >Add WebREPL to boot.py</button>
-      <button
         id="btn-shell-export"
         type="button"
         title="Save this board's Shell output as a text file"

@@ -16,6 +16,7 @@ import DevToolsDialog from './DevToolsDialog.vue';
 import EmulatorDrawer from './EmulatorDrawer.vue';
 import EditorSettingsDialog from './EditorSettingsDialog.vue';
 import WorkbenchModals from './WorkbenchModals.vue';
+import DeviceConnectionDialog from './DeviceConnectionDialog.vue';
 </script>
 
 <template>
@@ -25,4 +26,5 @@ import WorkbenchModals from './WorkbenchModals.vue';
 
   <EditorSettingsDialog />
   <WorkbenchModals />
+  <DeviceConnectionDialog />
 </template>

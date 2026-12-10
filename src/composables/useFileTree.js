@@ -450,69 +450,6 @@ export function useFileTree(ctx) {
     return refreshTree({ reload: true, refreshOpenDocs: true, deviceId });
   }
 
-  function webreplStartPresent(source) {
-    const activeCode = source.split(/\r?\n/).filter((line) => !line.trim().startsWith("#")).join("\n");
-    return /webrepl\s*\.\s*start\s*\(/.test(activeCode) ||
-      /^# >>> (?:Python Workbench|PySoup) WebREPL startup >>>$/m.test(source);
-  }
-
-  async function addWebReplStartup() {
-    if (!store.deviceConnected) return ctx.shell.shellWrite("note", "Connect an ESP32 before changing /boot.py.");
-
-    const bootPath = "/boot.py";
-    const deviceId = store.activeDeviceId;
-    const doc = store.docs.get(`${deviceId}::${bootPath}`);
-    const hasUnsavedBoot = !!doc && ctx.editor.isDirty(doc);
-
-    let source;
-    try {
-      if (hasUnsavedBoot) {
-        source = doc.content;
-      } else {
-        ctx.board.showTransfer("Reading /boot.py from ESP32", deviceId);
-        source = (await api(`/api/file?path=${encodeURIComponent(bootPath)}&fresh=1`, {
-          headers: deviceHeaders(deviceId),
-        })).content;
-        ctx.board.hideTransfer(0);
-      }
-
-      if (webreplStartPresent(source)) {
-        if (doc && !hasUnsavedBoot && doc.content !== source) {
-          ctx.editor.replaceSavedDocument(doc, source);
-        }
-        ctx.shell.shellWrite("note", "WebREPL startup is already present in /boot.py; no changes were made.");
-        return;
-      }
-
-      const detail = hasUnsavedBoot
-        ? "Add WebREPL startup at the top of /boot.py, including its unsaved editor contents, and save the result to the ESP32?"
-        : "Add WebREPL startup at the top of the ESP32's /boot.py and save it now? This requires WebREPL to be enabled with a password, and the board to connect to Wi-Fi at boot.";
-      if (!confirm(detail)) return;
-
-      const bom = source.startsWith("\uFEFF") ? "\uFEFF" : "";
-      const existing = source.slice(bom.length);
-      const newline = existing.includes("\r\n") ? "\r\n" : "\n";
-      const block = [
-        "# >>> PySoup WebREPL startup >>>",
-        "import webrepl",
-        "webrepl.start()",
-        "# <<< PySoup WebREPL startup <<<",
-        "",
-      ].join(newline);
-      const updated = bom + block + existing;
-
-      ctx.board.showTransfer("Saving /boot.py to ESP32", deviceId);
-      const result = await saveFile(bootPath, updated, deviceId);
-      if (doc) ctx.editor.replaceSavedDocument(doc, updated);
-      await refreshTree({ reload: true });
-      ctx.shell.shellWrite("note", `Added WebREPL startup to /boot.py and saved it (${formatSize(result.written || 0)} written).`);
-    } catch (error) {
-      ctx.shell.shellWrite("err", `Could not add WebREPL startup to /boot.py: ${error.message}`);
-    } finally {
-      ctx.board.hideTransfer(300);
-    }
-  }
-
   return {
     refreshTree,
     refreshDevice,
@@ -523,6 +460,5 @@ export function useFileTree(ctx) {
     deleteEntry,
     save,
     downloadBoardBackup,
-    addWebReplStartup,
   };
 }

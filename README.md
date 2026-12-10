@@ -63,10 +63,8 @@ Wi-Fi button asks for the board's IP address, WebREPL port (8266 by default),
 and password each time; the password is not saved. WebREPL traffic is
 unencrypted, so use a trusted network. MicroPython describes WebREPL as
 experimental and allows a single active REPL session, so close other REPL tools
-before connecting. The Shell's **Add WebREPL to boot.py** button can add its
-startup call at the top of `/boot.py`; the board still needs Wi-Fi configured to reconnect at boot. The
-Stop button sends Ctrl-C to the board, which interrupts ordinary Python loops
-that would otherwise run forever.
+before connecting. The Stop button sends Ctrl-C to the board, which interrupts
+ordinary Python loops that would otherwise run forever.
 
 You'll need **Python 3.9+**, **Node.js 20+** and npm. The board needs a current
 **MicroPython** build with the raw REPL enabled. WebREPL must also be enabled for Wi-Fi connections. [`mpy-cross`](https://pypi.org/project/mpy-cross/) is optional and only matters if you want `.mpy` files.
