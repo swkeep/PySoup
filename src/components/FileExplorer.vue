@@ -60,7 +60,7 @@ async function select(action) {
     <div class="sidebar__inner">
       <div class="panel">
         <div class="panel-heading">
-          <span id="tree-title">ESP32 files</span>
+          <span id="tree-title">Devices</span>
         </div>
 
         <div v-if="ui.reconnect.visible" class="reconnect" id="reconnect">
