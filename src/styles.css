@@ -2626,13 +2626,26 @@
   .connection-refresh--spinning { animation: transfer-spin .9s linear infinite }
 
   .connection-device-list { display: grid; gap: 6px }
+  .connection-device-row,
+  .connection-saved-wifi__row { display: flex; align-items: stretch; gap: 6px; min-width: 0 }
   .connection-device { display: grid; grid-template-columns: 1fr 2fr auto; align-items: center; gap: 12px; min-height: 42px; padding: 8px 11px; border: 1px solid #343434; background: #1d1d1d; text-align: left; color: #e5e5e5; cursor: pointer }
+  .connection-device-row .connection-device { flex: 1; min-width: 0 }
   .connection-device:hover:not(:disabled) { border-color: #5a7398; background: #242a32 }
   .connection-device:disabled { opacity: .55; cursor: default }
   .connection-device__name { font: 12px var(--mono); color: #f0f0f0 }
   .connection-device__description { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #999; font-size: 11px }
   .connection-device__status { color: var(--green); font-size: 11px }
+  .connection-device__saved { color: #b8a87f; font-size: 11px }
   .connection-device>i { color: #888; font-size: 12px }
+  .connection-forget { width: 34px; flex: none; border: 1px solid #383838; background: #202020; color: #999; font-size: 18px; cursor: pointer }
+  .connection-forget:hover { border-color: #805050; background: #302020; color: #f0a0a0 }
+  .connection-saved-wifi { display: grid; gap: 6px; margin: 0 0 13px }
+  .connection-saved-wifi__label { color: #999; font-size: 11px }
+  .connection-saved-wifi__use { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #343434; background: #1d1d1d; color: #e5e5e5; text-align: left; cursor: pointer }
+  .connection-saved-wifi__use:hover { border-color: #5a7398; background: #242a32 }
+  .connection-saved-wifi__use span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--mono) }
+  .connection-saved-wifi__use small { flex: none; color: #999; font-size: 10px }
+  .connection-saved-wifi__hint { margin: 0; color: #888; font-size: 10.5px; line-height: 1.45 }
   .connection-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px dashed #3a3a3a; color: #999; font-size: 12px }
   .connection-empty button,
   .connection-dialog__footer button { padding: 7px 11px; border: 1px solid #414141; background: #292929; color: #ddd; cursor: pointer }

@@ -31,6 +31,7 @@ export const useWorkbenchStore = defineStore("workbench", {
     treeRoot: [],
     treeLoading: new Set(),
     devices: [],
+    savedBoards: [],
     activeDeviceId: "",
     deviceCurrentDirs: new Map(),
     ports: [],

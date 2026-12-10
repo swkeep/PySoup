@@ -21,6 +21,7 @@ const SD_LIMITS = sharedConfig.sd.limits;
 const SD_FREQ_STEP = sharedConfig.sd.freqStep;
 const SD_DEFAULT_SETTINGS = { path: sharedConfig.sd.root, ...sharedConfig.sd.defaults };
 const LAST_BOARD_KEY = "workbench.lastBoard";
+const SAVED_BOARDS_KEY = "workbench.savedBoards";
 const BACKEND_SESSION_KEY = "workbench.backendSession";
 
 /* Shared with backend/config.py through shared/config.json, inlined at build
@@ -32,6 +33,15 @@ export function useBoard(ctx, { transfer, stats }) {
   const { store } = ctx;
   const ui = useUiStore();
   let statusTimer = 0;
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_BOARDS_KEY) || "[]");
+    const last = JSON.parse(localStorage.getItem(LAST_BOARD_KEY) || "null");
+    store.savedBoards = Array.isArray(saved) ? saved : [];
+    if (last && !store.savedBoards.some((item) => sameBoard(item, last))) store.savedBoards.unshift(last);
+  } catch {
+    store.savedBoards = [];
+  }
 
   try {
     const stored = JSON.parse(localStorage.getItem(SD_SETTINGS_KEY) || "null");
@@ -368,12 +378,32 @@ export function useBoard(ctx, { transfer, stats }) {
     }
   }
 
+  function sameBoard(left, right) {
+    if (!left || !right || left.transport !== right.transport) return false;
+    return left.transport === "webrepl"
+      ? String(left.host || "").toLowerCase() === String(right.host || "").toLowerCase()
+        && Number(left.webrepl_port || 8266) === Number(right.webrepl_port || 8266)
+      : String(left.port || "").toLowerCase() === String(right.port || "").toLowerCase();
+  }
+
   function rememberBoard(board) {
     if (!board) return;
     try {
       localStorage.setItem(LAST_BOARD_KEY, JSON.stringify(board));
+      store.savedBoards = [board, ...store.savedBoards.filter((item) => !sameBoard(item, board))];
+      localStorage.setItem(SAVED_BOARDS_KEY, JSON.stringify(store.savedBoards));
     } catch {
       // Private mode or a full quota: remembering is optional.
+    }
+  }
+
+  function forgetSavedBoard(board) {
+    store.savedBoards = store.savedBoards.filter((item) => !sameBoard(item, board));
+    try {
+      localStorage.setItem(SAVED_BOARDS_KEY, JSON.stringify(store.savedBoards));
+      if (sameBoard(rememberedBoard(), board)) localStorage.removeItem(LAST_BOARD_KEY);
+    } catch {
+      // Private mode: the saved list remains available for this session.
     }
   }
 
@@ -412,13 +442,18 @@ export function useBoard(ctx, { transfer, stats }) {
   async function chooseInterpreter(value) {
     if (!value || store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0) return;
     const existing = store.devices.find((device) => device.transport === "serial" && device.port === value);
-    if (existing) return selectDevice(existing.id);
+    if (existing) {
+      const portInfo = store.ports.find((port) => port.device === existing.port);
+      rememberBoard({ transport: "serial", port: existing.port, description: portInfo?.description || "" });
+      return selectDevice(existing.id);
+    }
     ui.setReconnect(false);
     setConnectionBusy(true, `Connecting to ${value}…`);
     try {
       const info = await post("/api/interpreter", { port: value, baud: sharedConfig.serialBaud });
       applyStatus(info);
-      rememberBoard({ transport: "serial", port: info.device.port });
+      const portInfo = store.ports.find((port) => port.device === info.device.port);
+      rememberBoard({ transport: "serial", port: info.device.port, description: portInfo?.description || "" });
       store.currentDir = "/";
       store.deviceCurrentDirs.set(store.activeDeviceId, "/");
       await ctx.tree.refreshTree({ reload: true });
@@ -590,6 +625,7 @@ export function useBoard(ctx, { transfer, stats }) {
     selectDevice,
     connectWebRepl,
     openConnectionPicker,
+    forgetSavedBoard,
     disconnectBoard,
     disconnectDevice,
     reconnectRememberedBoard,
