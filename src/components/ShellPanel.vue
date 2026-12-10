@@ -24,6 +24,7 @@ const ctx = injectWorkbench();
 
 const inputEl = ref(null);
 const outEl = ref(null);
+const panelTab = ref('shell');
 
 const OUTPUT_CLASSES = {
   command: 'shell__command',
@@ -42,6 +43,10 @@ const shellDeviceId = computed(() => {
 });
 const shellView = computed(() => ui.shellViews.get(shellDeviceId.value) || null);
 const shellLines = computed(() => shellView.value?.lines || []);
+const issues = computed(() => [...store.docs.values()]
+  .filter((doc) => !doc.binary && (doc.path || doc.label || '').toLowerCase().endsWith('.py'))
+  .flatMap((doc) => (ui.issuesByDoc.get(doc.key) || []).map((issue) => ({ ...issue, key: doc.key })))
+  .sort((left, right) => left.path.localeCompare(right.path) || left.line - right.line || left.column - right.column));
 const shellSession = computed(() => store.shellFor(shellDeviceId.value));
 const shellInteractive = computed(() => !!shellView.value?.interactive);
 const canRunSavedCommand = computed(() => !!shellDeviceId.value
@@ -121,6 +126,10 @@ function switchShell(deviceId) {
   focusEnd();
 }
 
+function jumpToIssue(issue) {
+  ctx.editor.jumpToLocation(issue);
+}
+
 function submit() {
   const code = command.value;
   const deviceId = shellDeviceId.value;
@@ -179,9 +188,30 @@ function onKeydown(event) {
     :style="ui.shellHeight ? { flexBasis: `${ui.shellHeight}px` } : null"
   >
     <div class="shell__head">
-      <strong>SHELL</strong>
+      <div class="shell__tabs" role="tablist" aria-label="Shell panel views">
+        <button
+          id="shell-tab-terminal"
+          type="button"
+          class="shell__tab"
+          :class="{ 'shell__tab--active': panelTab === 'shell' }"
+          role="tab"
+          :aria-selected="panelTab === 'shell'"
+          aria-controls="shell-panel-terminal"
+          @click="panelTab = 'shell'"
+        >Shell</button>
+        <button
+          id="shell-tab-issues"
+          type="button"
+          class="shell__tab"
+          :class="{ 'shell__tab--active': panelTab === 'issues' }"
+          role="tab"
+          :aria-selected="panelTab === 'issues'"
+          aria-controls="shell-panel-issues"
+          @click="panelTab = 'issues'"
+        >Issues <span class="shell__issue-count">{{ issues.length }}</span></button>
+      </div>
       <div
-        v-if="store.devices.length"
+        v-if="panelTab === 'shell' && store.devices.length"
         class="shell__device-radio"
         role="radiogroup"
         aria-label="Shell device"
@@ -206,24 +236,24 @@ function onKeydown(event) {
         </button>
       </div>
       <span
-        v-else
+        v-else-if="panelTab === 'shell'"
         class="shell__target"
         id="shell-target"
         :title="targetTitle"
       >{{ targetText }}</span>
       <span class="layout-spacer"></span>
-      <button id="btn-shell-commands" class="shell-commands-trigger" type="button" title="Manage saved Shell commands" @click="ui.shellCommandsOpen = true"><i class="pi pi-bolt" aria-hidden="true"></i> Commands</button>
-      <button
+      <button v-if="panelTab === 'shell'" id="btn-shell-commands" class="shell-commands-trigger" type="button" title="Manage saved Shell commands" @click="ui.shellCommandsOpen = true"><i class="pi pi-bolt" aria-hidden="true"></i> Commands</button>
+      <button v-if="panelTab === 'shell'"
         id="btn-shell-export"
         type="button"
         title="Save this board's Shell output as a text file"
         @click="ctx.shell.exportTranscript"
       >Save log</button>
-      <button id="btn-shell-clear" @click="ctx.shell.shellClear">Clear</button>
+      <button v-if="panelTab === 'shell'" id="btn-shell-clear" @click="ctx.shell.shellClear">Clear</button>
       <button id="btn-shell-toggle" @click="ctx.layout.toggleShell">{{ store.shellVisible ? 'Hide' : 'Show' }}</button>
     </div>
 
-    <div class="shell__output" id="shell-out" ref="outEl">
+    <div v-if="panelTab === 'shell'" class="shell__output" id="shell-out" ref="outEl" role="tabpanel" aria-labelledby="shell-tab-terminal">
       <span
         v-for="line in shellLines"
         :key="line.id"
@@ -232,7 +262,26 @@ function onKeydown(event) {
       ><span v-if="line.kind === 'command'" class="shell__prompt">&gt;&gt;&gt; </span>{{ line.text }}</span>
     </div>
 
-    <form class="shell-input" id="shell-form" autocomplete="off" @submit.prevent="submit">
+    <div v-else class="shell__issues" id="shell-panel-issues" role="tabpanel" aria-labelledby="shell-tab-issues">
+      <div v-if="!issues.length" class="shell__issues-empty">
+        {{ store.docs.size ? 'No issues found in the diagnostics for open Python files.' : 'Open a Python file to see its issues here.' }}
+      </div>
+      <button
+        v-for="(issue, index) in issues"
+        :key="`${issue.key}:${issue.line}:${issue.column}:${index}`"
+        type="button"
+        class="shell__issue"
+        :class="`shell__issue--${issue.severity}`"
+        :title="`Open ${issue.path} at line ${issue.line}`"
+        @click="jumpToIssue(issue)"
+      >
+        <i class="pi" :class="issue.severity === 'info' ? 'pi-info-circle' : 'pi-exclamation-triangle'" aria-hidden="true"></i>
+        <span class="shell__issue-message">{{ issue.message }}</span>
+        <span class="shell__issue-location">{{ issue.path }}:{{ issue.line }}</span>
+      </button>
+    </div>
+
+    <form v-if="panelTab === 'shell'" class="shell-input" id="shell-form" autocomplete="off" @submit.prevent="submit">
       <span class="shell__prompt" id="shell-prompt">{{ shellInteractive ? '...' : '>>>' }}</span>
       <input
         id="shell-input"

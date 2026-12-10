@@ -370,7 +370,15 @@ export function useEditor(ctx) {
       closeBrackets(),
       lineNumbers(),
       lintGutter(),
-      linter(isPythonFile ? pythonLintSource() : null, { delay: 450 }),
+      linter(isPythonFile ? pythonLintSource((issues) => {
+        if (!store.docs.has(doc.key)) return;
+        ui.issuesByDoc.set(doc.key, issues.map((issue) => ({
+          ...issue,
+          key: doc.key,
+          path: doc.path || doc.label,
+          deviceId: doc.deviceId,
+        })));
+      }) : null, { delay: 450 }),
       highlightActiveLine(),
       drawSelection(),
       keymap.of([
@@ -473,6 +481,7 @@ export function useEditor(ctx) {
     const doc = store.docs.get(key);
     if (doc && isDirty(doc) && !confirm(`Discard unsaved changes in ${doc.label}?`)) return;
     store.docs.delete(key);
+    ui.issuesByDoc.delete(key);
     persistedTabs.delete(key);
     persistDrafts();
     if (key === store.activeKey) {
@@ -486,6 +495,7 @@ export function useEditor(ctx) {
 
   function closeAllDocs() {
     store.docs.clear();
+    ui.issuesByDoc.clear();
     persistedTabs.clear();
     persistDrafts();
     store.activeKey = null;

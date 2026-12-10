@@ -2161,6 +2161,108 @@
     letter-spacing: inherit
   }
 
+  .shell__tabs {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid #2e2e2e;
+    border-radius: 6px;
+    background: #1c1c1c
+  }
+
+  .shell__head .shell__tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    color: #8f8f8f;
+    font-size: 10.5px;
+    letter-spacing: .04em;
+    text-transform: uppercase
+  }
+
+  .shell__head .shell__tab:hover {
+    background: #262626;
+    color: #d0d0d0
+  }
+
+  .shell__head .shell__tab--active {
+    border-color: #454545;
+    background: #333;
+    color: #fff
+  }
+
+  .shell__issue-count {
+    min-width: 15px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: #292929;
+    color: #bdbdbd;
+    text-align: center;
+    font: 10px/15px var(--mono);
+    letter-spacing: 0
+  }
+
+  .shell__issues {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background: #1b1b1b;
+    color: #d0d0d0;
+    font: 12px/1.5 var(--mono)
+  }
+
+  .shell__issues-empty {
+    padding: 14px;
+    color: #888;
+    font: 12px/1.5 system-ui, sans-serif
+  }
+
+  .shell__issue {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) minmax(100px, 30%);
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 12px;
+    border-bottom: 1px solid #292929;
+    background: transparent;
+    color: #c8c8c8;
+    text-align: left;
+    text-transform: none;
+    letter-spacing: 0;
+    cursor: pointer
+  }
+
+  .shell__issue:hover {
+    background: #292929
+  }
+
+  .shell__issue--warning > i {
+    color: #d6ae57
+  }
+
+  .shell__issue--info > i {
+    color: #6ba5d7
+  }
+
+  .shell__issue-message,
+  .shell__issue-location {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap
+  }
+
+  .shell__issue-location {
+    color: #888;
+    text-align: right
+  }
+
   .shell__target {
     font: 11px var(--mono);
     color: #8f8f8f;

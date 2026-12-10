@@ -26,6 +26,7 @@ export const useUiStore = defineStore("ui", {
     variablesNote: "",
     variablesByDevice: new Map(),
     variablesNoteByDevice: new Map(),
+    issuesByDoc: new Map(),
 
     status: {
       workspace: "not connected",
