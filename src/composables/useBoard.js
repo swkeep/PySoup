@@ -457,6 +457,7 @@ export function useBoard(ctx, { transfer, stats }) {
       store.currentDir = "/";
       store.deviceCurrentDirs.set(store.activeDeviceId, "/");
       await ctx.tree.refreshTree({ reload: true });
+      await ctx.editor.restoreDeviceTabs(store.activeDeviceId);
       ctx.shell.shellWrite("note", `Connected to ${info.device.port}. The Shell runs on the board over this serial port, board files are on the left, and Run sends this editor to the board.`);
     } catch (error) {
       ctx.shell.shellWrite("err", "Could not connect: " + error.message);
@@ -507,6 +508,7 @@ export function useBoard(ctx, { transfer, stats }) {
       store.currentDir = "/";
       store.deviceCurrentDirs.set(store.activeDeviceId, "/");
       await ctx.tree.refreshTree({ reload: true });
+      await ctx.editor.restoreDeviceTabs(store.activeDeviceId);
       ctx.shell.shellWrite("note", `Connected to ${info.device.port}. The Shell, board files, Run, and Stop now use WebREPL over Wi-Fi.`);
     } catch (error) {
       ctx.shell.shellWrite("err", "Could not connect over Wi-Fi: " + error.message);
@@ -598,6 +600,7 @@ export function useBoard(ctx, { transfer, stats }) {
     }
     await refreshPorts();
     await ctx.tree.refreshTree();
+    for (const device of store.devices) await ctx.editor.restoreDeviceTabs(device.id);
     if (info) maybeOfferReconnect(info);
     setRunning(false);
     ctx.shell.refreshSessionVars();

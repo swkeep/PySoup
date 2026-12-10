@@ -14,15 +14,29 @@
 import { computed } from 'vue';
 import { useWorkbenchStore } from '../stores/workbench.js';
 import { injectWorkbench } from '../composables/context.js';
+import { deviceAccent, accentAlpha } from '../lib/device-accent.js';
 
 const store = useWorkbenchStore();
 const ctx = injectWorkbench();
 
-const tabs = computed(() => [...store.docs.values()].map((doc) => ({
-  key: doc.key,
-  label: doc.label,
-  dirty: doc.content !== doc.saved,
-})));
+const tabs = computed(() => [...store.docs.values()].map((doc) => {
+  const device = store.devices.find((item) => item.id === doc.deviceId);
+  const accent = deviceAccent(doc.deviceId, store.devices);
+  const deviceLabel = device
+    ? device.transport === 'webrepl' ? `Wi-Fi · ${device.host || device.port}` : `USB · ${device.port}`
+    : doc.deviceId || 'Local file';
+  return {
+    key: doc.key,
+    label: doc.label,
+    dirty: doc.content !== doc.saved,
+    deviceLabel,
+    style: {
+      '--tab-device-accent': accent,
+      '--tab-device-faint': accentAlpha(accent, 0.09),
+      '--tab-device-soft': accentAlpha(accent, 0.18),
+    },
+  };
+}));
 
 function activate(key) {
   ctx.editor.activate(key);
@@ -43,6 +57,9 @@ function close(key) {
         'editor-tabs__tab--active': tab.key === store.activeKey,
         'editor-tabs__tab--dirty': tab.dirty,
       }"
+      :style="tab.style"
+      :title="`${tab.label} · ${tab.deviceLabel}`"
+      :aria-label="`${tab.label}, ${tab.deviceLabel}`"
       role="tab"
       tabindex="0"
       :aria-selected="tab.key === store.activeKey"

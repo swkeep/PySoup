@@ -261,11 +261,13 @@ export function useFileTree(ctx) {
   }
 
   function rekey(doc, path) {
-    store.docs.delete(doc.key);
+    const oldKey = doc.key;
+    store.docs.delete(oldKey);
     doc.key = `${doc.deviceId}::${path}`;
     doc.path = path;
     doc.label = path.split("/").pop() || path;
     store.docs.set(doc.key, doc);
+    ctx.editor.forgetPersistedTab(oldKey);
     store.activeKey = doc.key;
     ui.status.file = doc.path;
   }
@@ -286,6 +288,7 @@ export function useFileTree(ctx) {
       doc.path = next;
       doc.label = next.split("/").pop() || next;
       store.docs.set(doc.key, doc);
+      ctx.editor.forgetPersistedTab(oldKey);
       if (store.activeKey === oldKey) {
         store.activeKey = doc.key;
         ui.status.file = doc.path;
@@ -297,6 +300,7 @@ export function useFileTree(ctx) {
     for (const doc of docsUnder(path, deviceId)) {
       const wasActive = doc.key === store.activeKey;
       store.docs.delete(doc.key);
+      ctx.editor.forgetPersistedTab(doc.key);
       if (wasActive) {
         store.activeKey = null;
         ctx.editor.clearEditor();
@@ -386,9 +390,10 @@ export function useFileTree(ctx) {
       rekey(doc, path);
     }
     ctx.board.showTransfer("Saving changes to ESP32", doc.deviceId);
+    const contentToSave = doc.content;
     try {
-      const result = await saveFile(doc.path, doc.content, doc.deviceId);
-      doc.saved = doc.content;
+      const result = await saveFile(doc.path, contentToSave, doc.deviceId);
+      doc.saved = contentToSave;
       const written = Number(result?.written ?? 0);
       const writeMode = result?.mode || "";
       const reason = result?.reason || "";

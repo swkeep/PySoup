@@ -15,6 +15,7 @@ import { computed } from 'vue';
 import { useWorkbenchStore } from '../stores/workbench.js';
 import { injectWorkbench } from '../composables/context.js';
 import { formatSize } from '../lib/files.js';
+import { deviceAccent as getDeviceAccent, accentAlpha } from '../lib/device-accent.js';
 import {
   fileIconKind,
   sortNodes,
@@ -47,17 +48,8 @@ const deviceAddress = computed(() => (props.entry.transport === 'webrepl'
   ? props.entry.host || props.entry.port || ''
   : props.entry.port || ''));
 
-// Each board gets its own section accent, drawn from the IDE palette.
-const DEVICE_ACCENTS = ['#6f9cf5', '#4cd964', '#e7b33a', '#b48ef5', '#4cc9c0', '#f08a5d'];
-
-function accentAlpha(hex, alpha) {
-  const value = parseInt(hex.slice(1), 16);
-  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
-}
-
 const deviceAccent = computed(() => {
-  const index = store.devices.findIndex((item) => item.id === props.entry.deviceId);
-  return DEVICE_ACCENTS[(index < 0 ? 0 : index) % DEVICE_ACCENTS.length];
+  return getDeviceAccent(props.entry.deviceId, store.devices);
 });
 
 const deviceStyle = computed(() => {

@@ -12,6 +12,7 @@
 // completion and lint sources live in ../editor; tabs/status/preview/settings
 // are reactive state rendered by components.
 import { EditorState } from "@codemirror/state";
+import { watch } from "vue";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection, hoverTooltip } from "@codemirror/view";
 import { defaultKeymap, history, indentWithTab } from "@codemirror/commands";
 import { python } from "@codemirror/lang-python";
@@ -39,10 +40,83 @@ import { formatSize, fileExtension, isBinaryFile } from "../lib/files.js";
 import { useUiStore } from "../stores/ui.js";
 
 const EDITOR_SETTINGS_KEY = "workbench.editorSettings";
+const EDITOR_DRAFTS_KEY = "workbench.editorDrafts.v1";
 
 export function useEditor(ctx) {
   const { store, $ } = ctx;
   const ui = useUiStore();
+  let draftSaveTimer = null;
+  let stopDraftWatch = null;
+  const persistedTabs = new Map();
+
+  function persistDrafts() {
+    clearTimeout(draftSaveTimer);
+    for (const doc of store.docs.values()) {
+      if (doc.path) persistedTabs.set(doc.key, { key: doc.key, deviceId: doc.deviceId, path: doc.path });
+    }
+    const tabs = [...persistedTabs.values()];
+    const docs = [...store.docs.values()]
+      .filter((doc) => !doc.binary && (doc.saved === null || doc.content !== doc.saved))
+      .map(({ key, deviceId, label, path, content, saved }) => ({
+        key, deviceId, label, path, content, saved,
+      }));
+    try {
+      if (docs.length || tabs.length) {
+        localStorage.setItem(EDITOR_DRAFTS_KEY, JSON.stringify({
+          version: 1,
+          activeKey: store.activeKey,
+          tabs,
+          docs,
+          updatedAt: Date.now(),
+        }));
+      } else {
+        localStorage.removeItem(EDITOR_DRAFTS_KEY);
+      }
+    } catch (error) {
+      console.warn("Could not save editor drafts in browser storage:", error);
+    }
+  }
+
+  function scheduleDraftSave() {
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(persistDrafts, 250);
+  }
+
+  function restoreDrafts() {
+    let snapshot;
+    try {
+      snapshot = JSON.parse(localStorage.getItem(EDITOR_DRAFTS_KEY) || "null");
+    } catch {
+      try { localStorage.removeItem(EDITOR_DRAFTS_KEY); } catch { /* Storage may be disabled. */ }
+      return 0;
+    }
+    if (snapshot?.version !== 1 || !Array.isArray(snapshot.docs)) return 0;
+    for (const tab of snapshot.tabs || []) {
+      if (tab && typeof tab.key === "string" && typeof tab.deviceId === "string" && typeof tab.path === "string") {
+        persistedTabs.set(tab.key, tab);
+      }
+    }
+    let restored = 0;
+    for (const draft of snapshot.docs) {
+      if (!draft || typeof draft.key !== "string" || typeof draft.content !== "string") continue;
+      store.docs.set(draft.key, {
+        key: draft.key,
+        deviceId: typeof draft.deviceId === "string" ? draft.deviceId : "",
+        label: typeof draft.label === "string" ? draft.label : "Recovered draft",
+        path: typeof draft.path === "string" ? draft.path : "",
+        content: draft.content,
+        saved: typeof draft.saved === "string" ? draft.saved : null,
+      });
+      restored++;
+    }
+    const active = store.docs.get(snapshot.activeKey);
+    if (active && !active.binary) {
+      store.activeKey = active.key;
+      buildView(active);
+      ui.status.file = active.path || active.label;
+    }
+    return restored;
+  }
 
   const editorHost = () => $("#cm-editor");
   const pythonCompletions = createPythonCompletions({
@@ -368,7 +442,8 @@ export function useEditor(ctx) {
   async function activate(key) {
     const doc = store.docs.get(key);
     if (!doc) return;
-    if (doc.deviceId && doc.deviceId !== store.activeDeviceId) {
+    if (doc.deviceId && doc.deviceId !== store.activeDeviceId &&
+        store.devices.some((device) => device.id === doc.deviceId)) {
       await ctx.board.selectDevice(doc.deviceId);
     }
     store.activeKey = key;
@@ -381,6 +456,7 @@ export function useEditor(ctx) {
       buildView(doc);
     }
     ui.status.file = doc.path || doc.label;
+    persistDrafts();
     ctx.board.setRunning(store.running);
   }
 
@@ -397,6 +473,8 @@ export function useEditor(ctx) {
     const doc = store.docs.get(key);
     if (doc && isDirty(doc) && !confirm(`Discard unsaved changes in ${doc.label}?`)) return;
     store.docs.delete(key);
+    persistedTabs.delete(key);
+    persistDrafts();
     if (key === store.activeKey) {
       const next = [...store.docs.keys()].pop() || null;
       store.activeKey = null;
@@ -408,6 +486,8 @@ export function useEditor(ctx) {
 
   function closeAllDocs() {
     store.docs.clear();
+    persistedTabs.clear();
+    persistDrafts();
     store.activeKey = null;
     clearEditor();
     ctx.shell.renderVariables([], "Run something to see variables here.");
@@ -454,6 +534,33 @@ export function useEditor(ctx) {
     }
   }
 
+  async function restoreDeviceTabs(deviceId) {
+    if (!deviceId || !store.devices.some((device) => device.id === deviceId)) return;
+    let snapshot;
+    try {
+      snapshot = JSON.parse(localStorage.getItem(EDITOR_DRAFTS_KEY) || "null");
+    } catch {
+      return;
+    }
+    if (snapshot?.version !== 1 || !Array.isArray(snapshot.tabs)) return;
+    const activeBefore = store.activeKey;
+    const tabs = snapshot.tabs.filter((tab) => tab?.deviceId === deviceId && typeof tab.path === "string");
+    for (const tab of tabs) {
+      if (store.docs.has(tab.key)) continue;
+      await openWorkspaceFile(tab.path, deviceId);
+    }
+    for (const [key, tab] of persistedTabs) {
+      if (tab.deviceId === deviceId && !store.docs.has(key)) persistedTabs.delete(key);
+    }
+    persistDrafts();
+    const preferredKey = activeBefore && store.docs.has(activeBefore)
+      ? activeBefore
+      : snapshot.activeKey && store.docs.get(snapshot.activeKey)?.deviceId === deviceId
+        ? snapshot.activeKey
+        : null;
+    if (preferredKey) await activate(preferredKey);
+  }
+
   function downloadDoc(doc) {
     downloadBlob(new Blob([doc.content], { type: "text/x-python" }), doc.label);
   }
@@ -485,6 +592,11 @@ export function useEditor(ctx) {
     store.view?.requestMeasure();
   }
 
+  function forgetPersistedTab(key) {
+    persistedTabs.delete(key);
+    persistDrafts();
+  }
+
   /* ------------------------------------------------------------- lifecycle */
 
   function mount() {
@@ -494,9 +606,20 @@ export function useEditor(ctx) {
     } catch {
       // Settings remain available for this session.
     }
+    const restored = restoreDrafts();
+    stopDraftWatch = watch(
+      () => [...store.docs.values()].map((doc) => [doc.key, doc.deviceId, doc.label, doc.path, doc.content, doc.saved, !!doc.binary]),
+      scheduleDraftSave,
+    );
+    window.addEventListener("beforeunload", persistDrafts);
+    if (restored) ctx.shell.shellWrite("note", `Recovered ${restored} unsaved editor draft${restored === 1 ? "" : "s"} from this browser.`);
   }
 
   function dispose() {
+    persistDrafts();
+    window.removeEventListener("beforeunload", persistDrafts);
+    stopDraftWatch?.();
+    stopDraftWatch = null;
     store.attributeCache.clear();
     if (store.view) {
       store.view.destroy();
@@ -512,6 +635,7 @@ export function useEditor(ctx) {
     closeAllDocs,
     clearEditor,
     openWorkspaceFile,
+    restoreDeviceTabs,
     replaceSavedDocument,
     downloadDoc,
     compileMpy,
@@ -520,5 +644,7 @@ export function useEditor(ctx) {
     navigateSymbol,
     jumpToLocation,
     saveEditorSettings,
+    persistDrafts,
+    forgetPersistedTab,
   };
 }
