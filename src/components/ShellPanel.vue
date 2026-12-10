@@ -26,6 +26,10 @@ const ctx = injectWorkbench();
 const inputEl = ref(null);
 const outEl = ref(null);
 const panelTab = ref('shell');
+const textFilter = ref('');
+const levelFilter = ref('all');
+const afterFilter = ref('');
+const beforeFilter = ref('');
 
 const OUTPUT_CLASSES = {
   command: 'shell__command',
@@ -43,7 +47,17 @@ const shellDeviceId = computed(() => {
   return id && store.devices.some((device) => device.id === id) ? id : store.activeDeviceId;
 });
 const shellView = computed(() => ui.shellViews.get(shellDeviceId.value) || null);
-const shellLines = computed(() => shellView.value?.lines || []);
+const shellLines = computed(() => {
+  const query = textFilter.value.trim().toLocaleLowerCase();
+  const after = afterFilter.value ? new Date(afterFilter.value).getTime() : 0;
+  const before = beforeFilter.value ? new Date(beforeFilter.value).getTime() : Infinity;
+  return (shellView.value?.lines || []).filter((line) => {
+    const lineTime = Number(line.timestamp) || 0;
+    return (!query || String(line.text || '').toLocaleLowerCase().includes(query))
+      && (levelFilter.value === 'all' || line.kind === levelFilter.value)
+      && lineTime >= after && lineTime <= before;
+  });
+});
 const issues = computed(() => [...store.docs.values()]
   .filter((doc) => !doc.binary && (doc.path || doc.label || '').toLowerCase().endsWith('.py'))
   .flatMap((doc) => (ui.issuesByDoc.get(doc.key) || []).map((issue) => ({ ...issue, key: doc.key })))
@@ -255,12 +269,27 @@ function onKeydown(event) {
     </div>
 
     <div v-if="panelTab === 'shell'" class="shell__output" id="shell-out" ref="outEl" role="tabpanel" aria-labelledby="shell-tab-terminal">
+      <div class="shell__filters" role="search" aria-label="Filter Shell output">
+        <input v-model="textFilter" type="search" aria-label="Filter Shell text" placeholder="Filter text…">
+        <select v-model="levelFilter" aria-label="Filter Shell level">
+          <option value="all">All levels</option>
+          <option value="command">Commands</option>
+          <option value="out">Output</option>
+          <option value="stream">Program output</option>
+          <option value="err">Errors</option>
+          <option value="note">Notes</option>
+        </select>
+        <label>After <input v-model="afterFilter" type="datetime-local" aria-label="Show output after"></label>
+        <label>Before <input v-model="beforeFilter" type="datetime-local" aria-label="Show output before"></label>
+        <button type="button" title="Clear Shell filters" @click="textFilter = ''; levelFilter = 'all'; afterFilter = ''; beforeFilter = ''">Reset</button>
+        <span class="shell__filter-count">{{ shellLines.length }} / {{ shellView?.lines.length || 0 }}</span>
+      </div>
       <span
         v-for="line in shellLines"
         :key="line.id"
         class="shell__output"
         :class="outputClass(line.kind)"
-      ><span v-if="line.kind === 'command'" class="shell__prompt">&gt;&gt;&gt; </span>{{ line.text }}</span>
+      ><time class="shell__line-time" :datetime="new Date(line.timestamp || 0).toISOString()" :title="new Date(line.timestamp || 0).toLocaleString()">{{ new Date(line.timestamp || 0).toLocaleTimeString() }}</time><span v-if="line.kind === 'command'" class="shell__prompt">&gt;&gt;&gt; </span>{{ line.text }}</span>
     </div>
 
     <div v-else class="shell__issues" id="shell-panel-issues" role="tabpanel" aria-labelledby="shell-tab-issues">

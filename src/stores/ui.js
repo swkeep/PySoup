@@ -88,7 +88,7 @@ export const useUiStore = defineStore("ui", {
       let view = this.shellViews.get(deviceId);
       if (!view) {
         view = {
-          lines: [{ id: ++lineSeq, kind: "note", text: SHELL_WELCOME }],
+          lines: [{ id: ++lineSeq, kind: "note", text: SHELL_WELCOME, timestamp: Date.now() }],
           interactive: false,
           inputType: "text",
           input: "",
@@ -104,14 +104,14 @@ export const useUiStore = defineStore("ui", {
     },
     addShellLine(deviceId, kind, text) {
       if (text === undefined || text === null || text === "") return;
-      this.ensureShellView(deviceId).lines.push({ id: ++lineSeq, kind, text });
+      this.ensureShellView(deviceId).lines.push({ id: ++lineSeq, kind, text, timestamp: Date.now() });
     },
     appendShellText(deviceId, text) {
       if (!text) return;
       const lines = this.ensureShellView(deviceId).lines;
       const last = lines[lines.length - 1];
       if (last && last.kind === "stream") last.text += text;
-      else lines.push({ id: ++lineSeq, kind: "stream", text });
+      else lines.push({ id: ++lineSeq, kind: "stream", text, timestamp: Date.now() });
     },
     clearShell(deviceId) {
       this.ensureShellView(deviceId).lines = [];

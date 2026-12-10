@@ -2591,6 +2591,41 @@
     color: #cfcfcf;
   }
 
+  .shell__filters {
+    position: sticky;
+    top: -8px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: -8px -14px 8px;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel, #202020);
+    white-space: normal;
+    font: 11px/1.3 var(--sans);
+  }
+
+  .shell__filters input,
+  .shell__filters select,
+  .shell__filters button {
+    min-height: 26px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--input, #191919);
+    color: inherit;
+    font: inherit;
+  }
+
+  .shell__filters input[type="search"] { width: 150px; padding: 3px 6px }
+  .shell__filters select { padding: 3px 5px }
+  .shell__filters label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted, #999) }
+  .shell__filters input[type="datetime-local"] { width: 154px; padding: 3px 4px }
+  .shell__filters button { padding: 3px 7px; cursor: pointer }
+  .shell__filter-count { margin-left: auto; color: var(--muted, #999) }
+  .shell__line-time { display: inline-block; min-width: 76px; margin-right: 8px; color: #777; font-size: 11px }
+
   .shell__output .shell__command {
     color: #e6e6e6
   }
