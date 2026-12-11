@@ -41,7 +41,8 @@ const compileVisible = computed(() => !!activeDoc.value
 const programActive = computed(() => (store.running && store.runningDeviceId === store.activeDeviceId)
   || store.shellRunningOn(store.activeDeviceId));
 const switching = computed(() => store.connectionBusy || store.connectionDialogOpen || store.treeRefreshCount > 0);
-const runState = computed(() => (store.running ? 'Running…' : 'Ready'));
+const runState = computed(() => (store.running || store.anyShellRunning ? 'Running…' : 'Ready'));
+const runDeviceId = computed(() => activeDoc.value?.deviceId || store.activeDeviceId);
 const editorSelection = () => store.view?.state.selection.main || null;
 const editorCode = () => store.view?.state.doc.toString() ?? activeDoc.value?.content ?? '';
 const runInSimulator = (selectionOnly = null) => {
@@ -124,13 +125,13 @@ const disconnectTitle = computed(() => (programActive.value
       </div>
       <span class="header__separator"></span>
       <div class="header__run-actions">
-        <span class="run-state" id="run-state" :class="{ 'run-state--busy': store.running }">{{ runState }}</span>
+        <span class="run-state" id="run-state" :class="{ 'run-state--busy': store.running || store.anyShellRunning }">{{ runState }}</span>
         <button
           class="icon icon--play"
           id="btn-run"
           :title="`Run the full current file, including unsaved changes (${keyLabel('run')})`"
           :aria-label="`Run the full current file (${keyLabel('run')})`"
-          :disabled="store.running || !store.activeKey"
+          :disabled="store.running || store.shellRunningOn(runDeviceId) || !store.activeKey"
           @click="ctx.board.runScript()"
         >
           <i class="pi pi-play" aria-hidden="true"></i>

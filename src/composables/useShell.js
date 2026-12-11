@@ -41,9 +41,13 @@ export function useShell(ctx) {
   function shellStreamWrite(text, deviceId) {
     if (!text) return;
     const id = shellDeviceId(deviceId);
-    ui.appendShellText(id, text);
+    const displayText = String(text)
+      .replace(/\r\n?/g, "\n")
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1A\x1C-\x1F\x7F]/g, "");
+    if (!displayText) return;
+    ui.appendShellText(id, displayText);
     const previous = store.shellFor(id)?.promptTail || "";
-    const tail = (previous + text).slice(-240);
+    const tail = (previous + displayText).slice(-240);
     const entry = store.updateShell(id, { promptTail: tail });
     if (entry?.sessionId) {
       ui.updateShellView(id, {
@@ -59,7 +63,6 @@ export function useShell(ctx) {
   function shellClear() {
     const id = shellDeviceId();
     ui.clearShell(id);
-    shellWrite("note", "Shell cleared. Variables are kept.", id);
   }
 
   function printResult(result, deviceId) {
@@ -178,13 +181,10 @@ export function useShell(ctx) {
     const id = shellDeviceId(deviceId);
     const entry = store.shellFor(id);
     post("/api/shell/input", { session: entry?.sessionId || "", line }, { headers: deviceHeaders(id) })
-      .then(() => {
-        shellWrite("note", "[input sent to running program]", id);
-      })
       .catch((error) => shellWrite("err", error.message, id));
   }
 
-  function submitCode(code, deviceId) {
+  function submitCode(code, deviceId, { echoCommand = true } = {}) {
     const id = shellDeviceId(deviceId);
     const entry = id ? store.ensureShell(id) : null;
     if (!entry) {
@@ -198,9 +198,9 @@ export function useShell(ctx) {
     if (entry.starting) return;
     entry.history.push(code);
     entry.historyIndex = entry.history.length;
-    shellCommand(code, id);
+    if (echoCommand) shellCommand(code, id);
     store.updateShell(id, { starting: true });
-    post("/api/shell/start", { code }, { headers: deviceHeaders(id) })
+    return post("/api/shell/start", { code }, { headers: deviceHeaders(id) })
       .then((started) => {
         store.updateShell(id, { sessionId: started.session, cursor: 0 });
         setShellInteractive(id, true);

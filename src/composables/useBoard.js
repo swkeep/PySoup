@@ -74,12 +74,13 @@ export function useBoard(ctx, { transfer, stats }) {
     setRunning(true);
     const deviceId = doc.deviceId || store.activeDeviceId;
     store.runningDeviceId = deviceId;
-    ctx.shell.shellWrite("note", `>>> Run ${selectionOnly ? "selection from " : ""}${doc.path || doc.label}`, deviceId);
     try {
-      const result = await post("/api/run", { code, path: doc.path || "" }, { headers: deviceHeaders(deviceId) });
-      ctx.shell.printResult(result, deviceId);
-      ctx.shell.renderVariables(result.vars, "This run did not create any variables.", deviceId);
-      ctx.shell.shellWrite("note", "Program finished on the ESP32.", deviceId);
+      if (store.shellRunningOn(deviceId)) {
+        ctx.shell.shellWrite("err", "Stop the running Shell program before starting another run.", deviceId);
+        return;
+      }
+      ctx.shell.viewShell(deviceId);
+      await ctx.shell.submitCode(code, deviceId, { echoCommand: false });
     } catch (error) {
       ctx.shell.shellWrite("err", error.message, deviceId);
     } finally {

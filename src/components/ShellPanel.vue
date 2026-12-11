@@ -18,6 +18,8 @@ import { injectWorkbench } from '../composables/context.js';
 import { boardAddress } from '../lib/board.js';
 import { bindingFor, eventMatchesBinding } from '../keybindings.js';
 import ShellCommandsDialog from './ShellCommandsDialog.vue';
+import SerialPlotter from './SerialPlotter.vue';
+import { parseTerminalText } from '../lib/terminal.js';
 
 const store = useWorkbenchStore();
 const ui = useUiStore();
@@ -116,6 +118,10 @@ watch(() => ui.focusShellNonce, () => inputEl.value?.focus());
 
 function outputClass(kind) {
   return OUTPUT_CLASSES[kind] || 'shell__output--note';
+}
+
+function shellSegments(line) {
+  return parseTerminalText(line.text || '');
 }
 
 function scrollToEnd() {
@@ -224,6 +230,16 @@ function onKeydown(event) {
           aria-controls="shell-panel-issues"
           @click="panelTab = 'issues'"
         >Issues <span class="shell__issue-count">{{ issues.length }}</span></button>
+        <button
+          id="shell-tab-plotter"
+          type="button"
+          class="shell__tab"
+          :class="{ 'shell__tab--active': panelTab === 'plotter' }"
+          role="tab"
+          :aria-selected="panelTab === 'plotter'"
+          aria-controls="shell-panel-plotter"
+          @click="panelTab = 'plotter'"
+        >Plotter</button>
       </div>
       <div
         v-if="panelTab === 'shell' && store.devices.length"
@@ -289,8 +305,10 @@ function onKeydown(event) {
         :key="line.id"
         class="shell__output"
         :class="outputClass(line.kind)"
-      ><time class="shell__line-time" :datetime="new Date(line.timestamp || 0).toISOString()" :title="new Date(line.timestamp || 0).toLocaleString()">{{ new Date(line.timestamp || 0).toLocaleTimeString() }}</time><span v-if="line.kind === 'command'" class="shell__prompt">&gt;&gt;&gt; </span>{{ line.text }}</span>
+      ><time class="shell__line-time" :datetime="new Date(line.timestamp || 0).toISOString()" :title="new Date(line.timestamp || 0).toLocaleString()">{{ new Date(line.timestamp || 0).toLocaleTimeString() }}</time><span v-if="line.kind === 'command'" class="shell__prompt">&gt;&gt;&gt; </span><span v-for="(segment, index) in shellSegments(line)" :key="index" :style="segment.style">{{ segment.text }}</span></span>
     </div>
+
+    <SerialPlotter v-else-if="panelTab === 'plotter'" id="shell-panel-plotter" :lines="shellView?.lines || []" />
 
     <div v-else class="shell__issues" id="shell-panel-issues" role="tabpanel" aria-labelledby="shell-tab-issues">
       <div v-if="!issues.length" class="shell__issues-empty">

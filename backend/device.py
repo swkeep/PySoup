@@ -427,7 +427,8 @@ class Device:
         if "\n" in line or "\r" in line or "\x04" in line or "\x00" in line:
             raise ValueError("Enter one line of input")
         try:
-            self.port.write(line.encode("utf-8") + b"\n")
+            # MicroPython's serial REPL uses carriage return for Enter.
+            self.port.write(line.encode("utf-8") + b"\r")
         except Exception as exc:
             raise RuntimeError("Could not send input to the board: %s" % exc) from exc
 

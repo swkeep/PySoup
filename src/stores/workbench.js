@@ -104,8 +104,11 @@ export const useWorkbenchStore = defineStore("workbench", {
   }),
   getters: {
     shellFor: (state) => (deviceId) => state.shells.get(deviceId) || null,
-    shellRunningOn: (state) => (deviceId) => !!state.shells.get(deviceId)?.sessionId,
-    anyShellRunning: (state) => [...state.shells.values()].some((item) => !!item.sessionId),
+    shellRunningOn: (state) => (deviceId) => {
+      const shell = state.shells.get(deviceId);
+      return !!(shell?.starting || shell?.sessionId);
+    },
+    anyShellRunning: (state) => [...state.shells.values()].some((item) => !!(item.starting || item.sessionId)),
     runningShellDeviceId: (state) => {
       for (const [deviceId, item] of state.shells) {
         if (item.sessionId) return deviceId;
