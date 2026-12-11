@@ -121,9 +121,18 @@ class Workbench:
             raise
 
         with self._lock:
-            self.sessions[device_id] = session
-            self.active_device_id = device_id
-        return session
+            # Another caller may have completed a connection to this same
+            # device while this one was opening its port or WebREPL socket.
+            # Reuse that registered session and close this duplicate afterward.
+            existing = self.sessions.get(device_id)
+            if existing and existing.device.connected:
+                self.active_device_id = device_id
+            else:
+                self.sessions[device_id] = session
+                self.active_device_id = device_id
+                return session
+        session.device.disconnect()
+        return existing
 
     def select(self, device_id):
         session = self.get_session(device_id)
